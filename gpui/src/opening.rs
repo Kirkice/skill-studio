@@ -47,7 +47,11 @@ impl Studio{
                         let has_skills=graph.nodes.iter().any(|n|n.kind=="skill");
                         this.scope=if single||!has_skills{crate::filter::Scope::All}else{crate::filter::Scope::Direct};
                         if single||!has_skills{this.flow_mode=has_skills&& !graph.flows.is_empty();}
-                        let cwd=std::path::PathBuf::from(&graph.root);this.terminal.update(cx,|t,_|t.target_directory(cwd));
+                        let cwd=std::path::PathBuf::from(&graph.root);
+                        this.terminal.update(cx,|t,_|t.target_directory(cwd.clone()));
+                        if this.terminal_visible{
+                            this.terminal.update(cx,|t,cx|{t.invalidate(this.preferences.terminal_font_size,this.preferences.terminal_line_height,cx);t.start(cwd,window,cx);});
+                        }
                         this.pi_trace.update(cx, |trace, cx| trace.stop(cx));
                         this.pi_trace_visible=false;
                         let entry_skill=graph.flows.iter().find(|f|f.entry).map(|f|f.source.clone());

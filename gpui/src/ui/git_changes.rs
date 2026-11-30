@@ -16,7 +16,7 @@ pub(crate) struct GitChanges {
 impl Default for GitChanges {
     fn default() -> Self {
         Self {
-            enabled: true,
+            enabled: false,
             key: None,
             files: None,
             error: None,

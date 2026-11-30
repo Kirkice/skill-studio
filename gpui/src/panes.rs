@@ -5,7 +5,7 @@ pub enum Divider { Workspace, Editor }
 struct Drag { divider:Divider, origin:f32, start_workspace:f32, start_editor:f32, workspace:f32, editor:f32 }
 #[derive(Debug)]
 pub struct Panes { pub workspace:f32, pub editor:f32, drag:Option<Drag> }
-impl Default for Panes { fn default()->Self { Self{workspace:250.,editor:480.,drag:None} } }
+impl Default for Panes { fn default()->Self { Self{workspace:310.,editor:960.,drag:None} } }
 impl Panes {
     pub const HANDLE:f32=6.;
     pub fn fit(&mut self,total:f32){
@@ -38,8 +38,8 @@ impl Panes {
     use super::*;
     #[test]fn dragging_never_changes_editor_layout_until_commit(){
         let mut p=Panes::default();p.begin(Divider::Editor,900.);
-        for x in (500..900).rev(){p.update(x as f32,1440.);assert_eq!(p.editor,480.);}
-        assert!(p.guide(1440.).is_some());assert!(p.commit());assert_eq!(p.editor,880.);assert!(!p.dragging());
+        for x in (500..900).rev(){p.update(x as f32,2000.);assert_eq!(p.editor,960.);}
+        assert!(p.guide(2000.).is_some());assert!(p.commit());assert_eq!(p.editor,1360.);assert!(!p.dragging());
     }
     #[test]fn minimums_and_cancel_are_preserved(){
         let mut p=Panes::default();p.fit(640.);assert_eq!(p.editor,300.);assert!(p.workspace>=150.);
