@@ -18,10 +18,10 @@ pub(crate) enum State {
 impl State {
     pub(crate) fn color(self) -> u32 {
         match self {
-            Self::Running => 0x4ea1ff,
-            Self::Done => 0x8acf97,
-            Self::Failed => 0xdc8c95,
-            Self::Interrupted | Self::Skipped => 0xc8a479,
+            Self::Running => 0x76a8ff,
+            Self::Done => 0xa6bd91,
+            Self::Failed => 0xf0705f,
+            Self::Interrupted | Self::Skipped => 0xe5c07b,
         }
     }
     fn label(self) -> &'static str {

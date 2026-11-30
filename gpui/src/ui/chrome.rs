@@ -57,23 +57,22 @@ fn toggle_maximize(window:&Window){
 impl Studio {
     pub(super) fn titlebar(&self,window:&Window,cx:&mut Context<Self>)->Div{
         let drag=div().id("window-drag").flex_1().min_w(px(0.)).h_full().flex().items_center().gap(px(10.)).window_control_area(WindowControlArea::Drag)
-            .child(div().flex_1().min_w(px(0.)).text_center().font_weight(FontWeight::SEMIBOLD).text_color(rgb(DIM)).truncate().child(concat!("Skill Studio | Author: ", env!("CARGO_PKG_AUTHORS"))))
+            .child(div().flex_1().min_w(px(0.)).text_center().text_size(px(12.)).font_weight(FontWeight::MEDIUM).text_color(rgb(DIM)).truncate().child(concat!("Skill Studio  ·  ", env!("CARGO_PKG_AUTHORS"))))
             .on_mouse_down(MouseButton::Left,|_,_window,_|{
                 #[cfg(not(target_os="windows"))] _window.start_window_move();
             })
             .on_click(|_event,_window,_|{
                 #[cfg(not(target_os="windows"))] if _event.click_count()>1{_window.zoom_window();}
             });
-        div().h(px(super::menu::TITLE_HEIGHT)).flex_none().pl(px(8.)).flex().items_center().gap(px(0.)).border_b_1().border_color(rgb(BORDER)).bg(rgb(PANEL))
-            .child(div().w(px(28.)).flex_none().flex().items_center().child(app_logo().size(px(26.))))
+        div().h(px(super::menu::TITLE_HEIGHT)).flex_none().pl(px(10.)).flex().items_center().gap(px(2.)).border_b_1().border_color(rgb(BORDER)).bg(rgb(PANEL))
+            .child(div().w(px(26.)).flex_none().flex().items_center().child(app_logo().size(px(22.))))
             .child(self.title_menus(cx))
             .child(drag)
-
             .child(separator())
-            .child(icon_button("window-minimize",Icon::Minus,"Minimize window",false,true).w(px(38.)).h_full().rounded(px(0.)).on_click(|_,w,_|w.minimize_window()))
-            .child(icon_button("window-maximize",if window.is_maximized(){Icon::Restore}else{Icon::Maximize},if window.is_maximized(){"Restore window"}else{"Maximize window"},false,true).w(px(38.)).h_full().rounded(px(0.)).on_click(|_,w,_|toggle_maximize(w)))
-            .child(div().id("window-close").aria_label("Close window · unsaved tabs are protected").group("icon-button").w(px(42.)).h_full().flex_none().flex().items_center().justify_center().bg(rgb(PANEL)).cursor(CursorStyle::Arrow).hover(|s|s.bg(rgb(0xc7444e)))
-                .child(super::icons::icon(Icon::Close).size(px(15.)).text_color(rgb(MUTED)).group_hover("icon-button",|s|s.text_color(rgb(TEXT))))
+            .child(icon_button("window-minimize",Icon::Minus,"Minimize window",false,true).w(px(40.)).h_full().rounded(px(0.)).on_click(|_,w,_|w.minimize_window()))
+            .child(icon_button("window-maximize",if window.is_maximized(){Icon::Restore}else{Icon::Maximize},if window.is_maximized(){"Restore window"}else{"Maximize window"},false,true).w(px(40.)).h_full().rounded(px(0.)).on_click(|_,w,_|toggle_maximize(w)))
+            .child(div().id("window-close").aria_label("Close window · unsaved tabs are protected").group("icon-button").w(px(44.)).h_full().flex_none().flex().items_center().justify_center().bg(rgb(PANEL)).cursor(CursorStyle::Arrow).hover(|s|s.bg(rgb(DANGER)))
+                .child(super::icons::icon(Icon::Close).size(px(14.5)).text_color(rgb(MUTED)).group_hover("icon-button",|s|s.text_color(rgb(TEXT))))
                 .tooltip(|_,cx|cx.new(|_|Hint("Close window · unsaved tabs are protected".into())).into())
                 .on_click(cx.listener(|this,_,w,cx|{if this.request_close(w,cx){w.remove_window();}})))
     }

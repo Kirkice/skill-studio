@@ -44,8 +44,8 @@ pub(super) fn graph_background(
         }
     }
 }
-pub(super) const INCOMING: u32 = 0xffb800;
-pub(super) const OUTGOING: u32 = 0x1fe482;
+pub(super) const INCOMING: u32 = 0xe5c07b;
+pub(super) const OUTGOING: u32 = 0xa6bd91;
 #[derive(Clone, Copy, Debug)]
 pub(super) struct EdgeStyle {
     pub color: u32,

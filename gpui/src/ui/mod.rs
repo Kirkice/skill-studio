@@ -38,10 +38,11 @@ impl Studio {
         let enabled=self.graph.is_some()||debug;
         let stop_debug=debug&&self.terminal_visible&&self.pi_trace_visible;
         let debug_hint=if stop_debug{"Stop Debug"}else if debug{"Return to Debug terminal"}else{"Start Debug"};
-        div().w(px(Self::ACTIVITY_WIDTH)).h_full().flex_none().flex().flex_col().items_center().gap(px(6.)).pt(px(8.)).bg(rgb(PANEL)).border_r_1().border_color(rgb(BORDER))
-            .child(sized_icon_button("activity-explorer",Icon::Explorer,if self.explorer_visible{"Collapse Explorer"}else{crate::i18n::text("Show Explorer")},self.explorer_visible,true,24.).size(px(38.)).on_click(cx.listener(|this,_,w,cx|this.toggle_explorer(w,cx))))            .child(sized_icon_button("activity-open",Icon::FolderOpen,crate::i18n::text("Open workspace"),false,true,24.).size(px(38.)).on_click(cx.listener(|this,_,w,cx|this.open(w,cx))))
-            .child(button("activity-debug","",debug,enabled).size(px(38.)).px(px(0.)).aria_label(debug_hint)
-                .child(icon(if stop_debug{Icon::Stop}else if debug{Icon::Terminal}else{Icon::Play}).size(px(24.)).text_color(rgb(if stop_debug{0xdc8c95}else if debug{GREEN}else if enabled{MUTED}else{DIM})))
+        div().w(px(Self::ACTIVITY_WIDTH)).h_full().flex_none().flex().flex_col().items_center().gap(px(5.)).pt(px(8.)).bg(rgb(PANEL)).border_r_1().border_color(rgb(BORDER))
+            .child(sized_icon_button("activity-explorer",Icon::Explorer,if self.explorer_visible{"Collapse Explorer"}else{crate::i18n::text("Show Explorer")},self.explorer_visible,true,20.).size(px(36.)).rounded(px(7.)).on_click(cx.listener(|this,_,w,cx|this.toggle_explorer(w,cx))))
+            .child(sized_icon_button("activity-open",Icon::FolderOpen,crate::i18n::text("Open workspace"),false,true,20.).size(px(36.)).rounded(px(7.)).on_click(cx.listener(|this,_,w,cx|this.open(w,cx))))
+            .child(button("activity-debug","",debug,enabled).size(px(36.)).rounded(px(7.)).px(px(0.)).aria_label(debug_hint)
+                .child(icon(if stop_debug{Icon::Stop}else if debug{Icon::Terminal}else{Icon::Play}).size(px(20.)).text_color(rgb(if stop_debug{DANGER}else if debug{GREEN}else if enabled{MUTED}else{DIM})))
                 .tooltip(move|_,cx|cx.new(|_|Hint(debug_hint.into())).into())
                 .on_click(cx.listener(|this,_,w,cx|{
                     if this.pi_trace.read(cx).active(){
@@ -50,15 +51,15 @@ impl Studio {
                     }
                     else if this.graph.is_some(){this.start_pi_debug(w,cx);}
                 })))
-            .child(sized_icon_button("activity-problems",Icon::BrokenLink,"Show / hide Problems",self.problems_visible,true,24.).size(px(38.)).on_click(cx.listener(|this,_,w,cx|this.toggle_problems(w,cx))))
-            .child(button("activity-terminal","",self.terminal_visible,true).size(px(38.)).px(px(0.)).aria_label("Show / hide Terminal")
-                .child(icon(Icon::Terminal).size(px(24.)).text_color(rgb(if !self.terminal.read(cx).active(){MUTED}else if self.terminal_visible{GREEN}else{0x4ea1ff})))
+            .child(sized_icon_button("activity-problems",Icon::BrokenLink,"Show / hide Problems",self.problems_visible,true,20.).size(px(36.)).rounded(px(7.)).on_click(cx.listener(|this,_,w,cx|this.toggle_problems(w,cx))))
+            .child(button("activity-terminal","",self.terminal_visible,true).size(px(36.)).rounded(px(7.)).px(px(0.)).aria_label("Show / hide Terminal")
+                .child(icon(Icon::Terminal).size(px(20.)).text_color(rgb(if !self.terminal.read(cx).active(){MUTED}else if self.terminal_visible{GREEN}else{ACCENT})))
                 .tooltip(|_,cx|cx.new(|_|Hint("Show / hide Terminal".into())).into())
                 .on_click(cx.listener(|this,_,w,cx|this.toggle_terminal(w,cx))))
             .child(div().flex_1())
-            .child(sized_icon_button("activity-command",Icon::Command,"Command palette · Ctrl/Cmd+Shift+P",self.palette,true,24.).size(px(38.)).on_click(cx.listener(|this,_,w,cx|this.toggle_palette(w,cx))))
-            .child(sized_icon_button("activity-settings",Icon::Settings,"Settings",self.settings_open,true,24.).size(px(38.)).on_click(cx.listener(|this,_,w,cx|this.open_settings(w,cx))))
-            .child(div().h(px(2.)).flex_none())
+            .child(sized_icon_button("activity-command",Icon::Command,"Command palette · Ctrl/Cmd+Shift+P",self.palette,true,20.).size(px(36.)).rounded(px(7.)).on_click(cx.listener(|this,_,w,cx|this.toggle_palette(w,cx))))
+            .child(sized_icon_button("activity-settings",Icon::Settings,"Settings",self.settings_open,true,20.).size(px(36.)).rounded(px(7.)).on_click(cx.listener(|this,_,w,cx|this.open_settings(w,cx))))
+            .child(div().h(px(4.)).flex_none())
     }
 
     fn dock_panel(&self,content:Div,bottom:Option<Div>,problems:bool,cx:&mut Context<Self>)->Div{

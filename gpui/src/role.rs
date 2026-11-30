@@ -40,4 +40,14 @@ pub fn role<'a>(node: &'a Node, graph: &Graph, overrides: &'a Roles) -> &'a str 
     }
 }
 pub fn label(role: &str) -> &'static str { match role { "main" => "Main Skill", "skill" => "Linked Skill", "subflow" => "Subflow", "document" => "Reference", "script" => "Script", "missing" => "Broken reference", _ => "Resource" } }
-pub fn color(role: &str) -> u32 { match role { "main" => 0xb5a2ce, "skill" => 0x96b2d7, "subflow" => 0x8cbdc3, "document" => 0x818793, "script" => 0xa6bd91, "missing" => 0xdc8c95, _ => 0xd2d4d9 } }
+pub fn color(role: &str) -> u32 {
+    match role {
+        "main" => 0xe5c07b,
+        "skill" => 0x76a8ff,
+        "subflow" => 0x6bc4c4,
+        "document" => 0x96b2d7,
+        "script" => 0xa6bd91,
+        "missing" => 0xf0705f,
+        _ => 0xd2d4d9,
+    }
+}

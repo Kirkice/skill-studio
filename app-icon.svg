@@ -1,8 +1,12 @@
-<svg xmlns="http://www.w3.org/2000/svg" width="512" height="512" viewBox="0 0 512 512">
-  <title>SkillRider</title>
-  <rect x="16" y="16" width="480" height="480" rx="104" fill="#151522"/>
-  <polygon fill="#aca6ff" points="116,226 235,107 400,107 334,173 260,173 207,226"/>
-  <polygon fill="#7367ee" points="116,226 207,226 295,314 204,314"/>
-  <polygon fill="#5148d0" points="217,198 308,198 396,286 305,286"/>
-  <polygon fill="#8276fa" points="396,286 277,405 112,405 178,339 252,339 305,286"/>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none">
+  <rect x="2" y="2" width="20" height="20" rx="5.5" fill="#17191d" stroke="#2c2e32" stroke-width="1"/>
+  <path d="M5 18L19 10" stroke="#76a8ff" stroke-width="2.1" stroke-linecap="round" opacity=".5"/>
+  <path d="M5 10L19 18" stroke="#a6bd91" stroke-width="2.1" stroke-linecap="round" opacity=".5"/>
+  <path d="M12 6V18" stroke="#e5c07b" stroke-width="2.1" stroke-linecap="round" opacity=".5"/>
+  <circle cx="12" cy="6" r="2.7" fill="#e5c07b"/>
+  <circle cx="5" cy="10" r="2.7" fill="#a6bd91"/>
+  <circle cx="19" cy="10" r="2.7" fill="#76a8ff"/>
+  <circle cx="5" cy="18" r="2.7" fill="#76a8ff"/>
+  <circle cx="19" cy="18" r="2.7" fill="#a6bd91"/>
+  <circle cx="12" cy="18" r="2.7" fill="#f0705f"/>
 </svg>

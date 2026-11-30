@@ -7,7 +7,7 @@ const CARD_W:f32=340.;
 fn semantic_height(m:&crate::meaning::Meaning)->f32{176.+if m.condition.is_some()||m.confirmation.is_some(){24.}else{0.}+if m.input.is_some(){18.}else{0.}+if m.output.is_some(){18.}else{0.}}
 fn heat_color(tokens:usize,is_doc:bool)->u32{
  let (ok,mid,warn)=if is_doc{(600,1500,2500)}else{(220,550,1000)};
- if tokens==0{0x62c7c7}else if tokens<=ok{0x42b883}else if tokens<=mid{0x4ea1ff}else if tokens<=warn{0xe5a54b}else{0xe06c75}
+ if tokens==0{0x6bc4c4}else if tokens<=ok{0xa6bd91}else if tokens<=mid{0x76a8ff}else if tokens<=warn{0xe5c07b}else{0xf0705f}
 }
 fn fmt_tok(t:usize)->String{if t>=1000{format!("{:.1}k tok",t as f32/1000.)}else{format!("{t} tok")}}
 fn fmt_num(t:usize)->String{if t>=1000{format!("{:.1}k",t as f32/1000.)}else{t.to_string()}}
@@ -17,7 +17,7 @@ fn fmt_delta(current:usize,head:usize)->Option<(String,u32)>{
  let abs=diff.unsigned_abs();
  let sign=if diff>0{"+"}else{"-"};
  let pct=if head>0{format!(" {:.0}%",(diff.abs() as f32/head as f32)*100.)}else{String::new()};
- let color=if diff<0{0x42b883}else{0xe5a54b};
+ let color=if diff<0{0xa6bd91}else{0xe5c07b};
  Some((format!("{sign}{}{pct}",fmt_num(abs)),color))
 }
 #[derive(Clone)]
@@ -264,9 +264,9 @@ impl Render for FlowCanvas{
    }
    let is_doc=matches!(card.kind,"main"|"subroot"|"call");
    let color=match card.kind{
-    "main"=>0xb5a2ce,
-    "tool"=>0xd6a875,
-    "subroot"|"call"=>if card.tokens>0{heat_color(card.tokens,true)}else{0x62c7c7},
+    "main"=>0xd39bb6,
+    "tool"=>0xd8be87,
+    "subroot"|"call"=>if card.tokens>0{heat_color(card.tokens,true)}else{0x6bc4c4},
     _=>heat_color(card.tokens,false),
    };
    let (label,_glyph)=match card.kind{
@@ -280,7 +280,7 @@ impl Render for FlowCanvas{
    let missed_ref=self.tool_failed&&card.kind=="call"&&runtime.is_none();
    let heavy=(!is_doc&&card.tokens>600)||(is_doc&&card.tokens>2000);
    let heat_border=if card.tokens>0{visual::tint(color,if heavy{0.68}else{0.26})}else{rgb(BORDER)};
-   let border_rgba=if missed_ref{rgb(0xe5a54b)}else{runtime.map(|s|rgb(runtime_color(s))).unwrap_or(if selected{rgb(visual::INCOMING)}else{heat_border})};
+   let border_rgba=if missed_ref{rgb(WARNING)}else{runtime.map(|s|rgb(runtime_color(s))).unwrap_or(if selected{rgb(visual::INCOMING)}else{heat_border})};
    let (path,line)=if card.kind=="tool"&&(card.source.starts_with("cli:")||card.source.starts_with("mcp:")){card.evidence.clone().unwrap_or((card.source.clone(),card.line))}else{(card.source.clone(),card.line.max(1))};let click_path=path.clone();let click_line=line;let is_call=card.kind=="call";
    let select_id=card.id.clone();let source_id=card.id.clone();
    let filename=card.source.rsplit('/').next().unwrap_or(&card.source).to_string();
@@ -288,11 +288,11 @@ impl Render for FlowCanvas{
    if card.kind=="call"{
     if let Some((hits,runs,pct))=self.profile.as_ref().and_then(|p|p.hit_rate(&card.source)){
      let (prof_label,prof_color,prof_action)=if runs>=2&&pct>=80&&card.tokens>0&&card.tokens<=650{
-      (format!("🔥 {hits}/{runs} · ✦ Inline"),0x42b883u32,Some(true))
+      (format!("🔥 {hits}/{runs} · ✦ Inline"),GREEN,Some(true))
      }else if runs>=3&&hits==0{
-      (format!("❄ 0/{runs} · ✦ Prune"),0x4ea1ffu32,Some(false))
+      (format!("❄ 0/{runs} · ✦ Prune"),0x76a8ffu32,Some(false))
      }else{
-      (format!("Hit {hits}/{runs} ({pct}%)"),0x62c7c7u32,None)
+      (format!("Hit {hits}/{runs} ({pct}%)"),0x6bc4c4u32,None)
      };
      let ref_src=card.source.clone();let ref_ev=card.evidence.clone().unwrap_or((card.source.clone(),card.line.max(1)));
      let pill=div().id(("flow-prof-hit",i)).px(px(6.*z)).py(px(1.5*z)).rounded(px(999.)).bg(visual::tint(prof_color,0.15)).border_1().border_color(visual::tint(prof_color,0.38)).text_size(px(9.5*z)).line_height(px(13.*z)).font_weight(FontWeight::SEMIBOLD).text_color(rgb(prof_color)).child(prof_label);
@@ -313,12 +313,12 @@ impl Render for FlowCanvas{
    }else if card.kind=="tool"&&card.source.starts_with("cli:"){
     let bin=card.source.trim_start_matches("cli:").to_string();
     let ok=crate::diagnostics::executable_in_path(&bin);
-    let (cli_lbl,cli_col)=if ok{("✓ PATH",0x42b883u32)}else{("⚠ Missing PATH",0xe06c75u32)};
+    let (cli_lbl,cli_col)=if ok{("✓ PATH",GREEN)}else{("⚠ Missing PATH",DANGER)};
     actions=actions.child(div().px(px(5.5*z)).py(px(1.5*z)).rounded(px(999.)).bg(visual::tint(cli_col,0.15)).border_1().border_color(visual::tint(cli_col,0.36)).text_size(px(9.5*z)).line_height(px(13.*z)).font_weight(FontWeight::SEMIBOLD).text_color(rgb(cli_col)).child(cli_lbl));
    }
    if missed_ref{
     let miss_src=card.source.clone();let miss_ev=card.evidence.clone().unwrap_or((card.source.clone(),card.line.max(1)));
-    actions=actions.child(div().id(("flow-missed-ref",i)).px(px(6.5*z)).py(px(1.5*z)).rounded(px(999.)).bg(visual::tint(0xe5a54b,0.18)).border_1().border_color(visual::tint(0xe5a54b,0.45)).text_size(px(9.5*z)).line_height(px(13.*z)).font_weight(FontWeight::SEMIBOLD).text_color(rgb(0xe5a54b)).cursor(CursorStyle::PointingHand).hover(|s|s.bg(visual::tint(0xe5a54b,0.3)).border_color(rgb(0xe5a54b)).text_color(rgb(TEXT))).child(crate::i18n::text("⚠ Missed · Fix"))
+    actions=actions.child(div().id(("flow-missed-ref",i)).px(px(6.5*z)).py(px(1.5*z)).rounded(px(999.)).bg(visual::tint(WARNING,0.18)).border_1().border_color(visual::tint(WARNING,0.45)).text_size(px(9.5*z)).line_height(px(13.*z)).font_weight(FontWeight::SEMIBOLD).text_color(rgb(WARNING)).cursor(CursorStyle::PointingHand).hover(|s|s.bg(visual::tint(WARNING,0.3)).border_color(rgb(WARNING)).text_color(rgb(TEXT))).child(crate::i18n::text("⚠ Missed · Fix"))
      .on_mouse_down(MouseButton::Left,|_,_,cx|cx.stop_propagation())
      .on_click(cx.listener(move|this,_,w,cx|{
       cx.stop_propagation();
@@ -487,7 +487,7 @@ impl Render for FlowCanvas{
   let catalog_l0_tokens:usize=entry_roots.iter().map(|r|r.frontmatter_tokens).sum();
   let mut nav_left=div().flex_1().flex().items_center().gap(px(8.)).min_w(px(0.)).overflow_hidden();
   if entry_roots.len()>1{
-   let cat_color=if catalog_l0_tokens>1500{0xe06c75}else if catalog_l0_tokens>800{0xe5a54b}else{0x4ea1ff};
+   let cat_color=if catalog_l0_tokens>1500{DANGER}else if catalog_l0_tokens>800{WARNING}else{0x76a8ff};
    nav_left=nav_left.child(div().flex_none().h(px(26.)).px(px(8.)).rounded(px(5.)).bg(visual::tint(cat_color,0.13)).border_1().border_color(visual::tint(cat_color,0.3)).font_family(MONO_FONT).text_size(px(11.)).font_weight(FontWeight::SEMIBOLD).text_color(rgb(cat_color)).flex().items_center().child(format!("∑{} skills · L0 {}",entry_roots.len(),fmt_tok(catalog_l0_tokens))));
    let mut root_tabs=div().id("flow-root-tabs").flex_1().min_w(px(0.)).flex().items_center().gap(px(5.)).overflow_x_scroll();
    for(i,root)in entry_roots.iter().enumerate(){
@@ -523,7 +523,7 @@ impl Render for FlowCanvas{
   }
   nav_left=nav_left.child(trail);
   let header_strip=if let Some(f)=&current_flow{
-   let l0_color=if f.frontmatter_tokens>250{0xe06c75}else if f.frontmatter_tokens>150{0xe5a54b}else{0x42b883};
+   let l0_color=if f.frontmatter_tokens>250{DANGER}else if f.frontmatter_tokens>150{WARNING}else{GREEN};
    let l1_color=heat_color(f.body_tokens,true);
    let total_reach=(f.total_tokens+f.ref_tokens).max(1);
    let deferred_pct=((f.ref_tokens as f32/total_reach as f32)*100.).round() as usize;
@@ -531,8 +531,8 @@ impl Render for FlowCanvas{
    let git_file=self.git.as_ref().and_then(|files|files.get(&f.source));
    let l0_delta=base_flow.and_then(|b|fmt_delta(f.frontmatter_tokens,b.frontmatter_tokens)).or_else(||git_file.and_then(|g|g.head_frontmatter_tokens).and_then(|h|fmt_delta(f.frontmatter_tokens,h)));
    let l1_delta=base_flow.and_then(|b|fmt_delta(f.body_tokens,b.body_tokens)).or_else(||git_file.and_then(|g|g.head_body_tokens).and_then(|h|fmt_delta(f.body_tokens,h)));
-   let ref_delta=base_flow.and_then(|b|{let diff=f.ref_files as isize-b.ref_files as isize;if diff==0{None}else{Some((if diff>0{format!("+{diff}r")}else{format!("{diff}r")},if diff>0{0x42b883}else{0xe5a54b}))}});
-   div().flex_none().h(px(42.)).px(px(14.)).bg(rgb(PANEL)).border_b_1().border_color(rgb(BORDER)).flex().items_center().justify_between().gap(px(12.))
+   let ref_delta=base_flow.and_then(|b|{let diff=f.ref_files as isize-b.ref_files as isize;if diff==0{None}else{Some((if diff>0{format!("+{diff}r")}else{format!("{diff}r")},if diff>0{GREEN}else{WARNING}))}});
+   div().flex_none().h(px(40.)).px(px(14.)).bg(rgb(PANEL)).border_b_1().border_color(rgb(BORDER)).flex().items_center().justify_between().gap(px(12.))
     .child(nav_left)
     .child(div().flex_none().flex().items_center().gap(px(8.)).font_family(MONO_FONT).text_size(px(11.5))
      .child(div().flex_none().h(px(26.)).px(px(9.)).rounded(px(5.)).bg(visual::tint(l0_color,0.13)).border_1().border_color(visual::tint(l0_color,0.28)).text_color(rgb(l0_color)).font_weight(FontWeight::SEMIBOLD).flex().items_center().gap(px(5.))
@@ -541,22 +541,22 @@ impl Render for FlowCanvas{
      .child(div().flex_none().h(px(26.)).px(px(9.)).rounded(px(5.)).bg(visual::tint(l1_color,0.13)).border_1().border_color(visual::tint(l1_color,0.28)).text_color(rgb(l1_color)).font_weight(FontWeight::SEMIBOLD).flex().items_center().gap(px(5.))
       .child(format!("L1·{}s {}",f.stages.len(),fmt_tok(f.body_tokens)))
       .children(l1_delta.map(|(d,c)|div().px(px(4.5)).rounded(px(999.)).bg(visual::tint(c,0.18)).text_size(px(10.)).text_color(rgb(c)).child(d))))
-     .child(div().flex_none().h(px(26.)).px(px(9.)).rounded(px(5.)).bg(visual::tint(0x62c7c7,0.13)).border_1().border_color(visual::tint(0x62c7c7,0.28)).text_color(rgb(0x62c7c7)).font_weight(FontWeight::SEMIBOLD).flex().items_center().gap(px(5.))
+     .child(div().flex_none().h(px(26.)).px(px(9.)).rounded(px(5.)).bg(visual::tint(0x6bc4c4,0.13)).border_1().border_color(visual::tint(0x6bc4c4,0.28)).text_color(rgb(0x6bc4c4)).font_weight(FontWeight::SEMIBOLD).flex().items_center().gap(px(5.))
       .child(format!("L2·{}r +{} ({deferred_pct}% lazy)",f.ref_files,fmt_num(f.ref_tokens)))
       .children(ref_delta.map(|(d,c)|div().px(px(4.5)).rounded(px(999.)).bg(visual::tint(c,0.18)).text_size(px(10.)).text_color(rgb(c)).child(d))))
      .child(div().w(px(1.)).h(px(16.)).bg(rgb(BORDER)))
      .child(div().flex_none().flex().items_center().gap(px(8.)).font_family(UI_FONT).text_size(px(11.5)).text_color(rgb(MUTED))
-      .child(div().flex().items_center().gap(px(4.)).child(div().w(px(7.)).h(px(7.)).rounded(px(3.5)).bg(rgb(0x42b883))).child("Light"))
-      .child(div().flex().items_center().gap(px(4.)).child(div().w(px(7.)).h(px(7.)).rounded(px(3.5)).bg(rgb(0x4ea1ff))).child("Normal"))
-      .child(div().flex().items_center().gap(px(4.)).child(div().w(px(7.)).h(px(7.)).rounded(px(3.5)).bg(rgb(0xe5a54b))).child("Heavy"))
-      .child(div().flex().items_center().gap(px(4.)).child(div().w(px(7.)).h(px(7.)).rounded(px(3.5)).bg(rgb(0xe06c75))).child("Bloated"))
+      .child(div().flex().items_center().gap(px(4.)).child(div().w(px(7.)).h(px(7.)).rounded(px(3.5)).bg(rgb(0xa6bd91))).child("Light"))
+      .child(div().flex().items_center().gap(px(4.)).child(div().w(px(7.)).h(px(7.)).rounded(px(3.5)).bg(rgb(0x76a8ff))).child("Normal"))
+      .child(div().flex().items_center().gap(px(4.)).child(div().w(px(7.)).h(px(7.)).rounded(px(3.5)).bg(rgb(0xe5c07b))).child("Heavy"))
+      .child(div().flex().items_center().gap(px(4.)).child(div().w(px(7.)).h(px(7.)).rounded(px(3.5)).bg(rgb(0xf0705f))).child("Bloated"))
       .child(div().id("flow-eval-pi").ml(px(4.)).h(px(26.)).px(px(9.)).rounded(px(999.)).bg(visual::tint(ACCENT,0.14)).border_1().border_color(visual::tint(ACCENT,0.38)).font_family(MONO_FONT).text_size(px(11.)).font_weight(FontWeight::SEMIBOLD).text_color(rgb(ACCENT)).flex().items_center().gap(px(5.)).cursor(CursorStyle::PointingHand).hover(|s|s.bg(visual::tint(ACCENT,0.25)).border_color(rgb(ACCENT)).text_color(rgb(TEXT)))
        .child(crate::i18n::text("▶ Eval with Pi"))
        .children(self.verdicts.get(&f.source).map(|v|{
         let (v_lbl,v_col)=match v.status{
-         crate::baseline::EvalStatus::Passed=>("✓ PASS",0x42b883u32),
-         crate::baseline::EvalStatus::Failed=>("× FAIL",0xe06c75u32),
-         crate::baseline::EvalStatus::Inconclusive=>("◌ INCONCLUSIVE",0xe5a54bu32),
+         crate::baseline::EvalStatus::Passed=>("✓ PASS",GREEN),
+         crate::baseline::EvalStatus::Failed=>("× FAIL",DANGER),
+         crate::baseline::EvalStatus::Inconclusive=>("◌ INCONCLUSIVE",WARNING),
         };
         div().px(px(4.5)).rounded(px(999.)).bg(visual::tint(v_col,0.22)).text_size(px(10.)).text_color(rgb(v_col)).child(v_lbl)
        }))

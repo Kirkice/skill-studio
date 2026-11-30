@@ -4,10 +4,28 @@ use gpui_base::input::InputEditorStyle;
 use crate::settings::Settings;
 use std::cell::RefCell;
 
-// Semantic keys. Resolved using Herdr settings.rs's palette/chrome formulas.
-pub const BG:u32=0x17191d;pub const PANEL:u32=0x1d1f24;pub const RAISED:u32=0x25282f;pub const HOVER:u32=0x30343d;pub const BORDER:u32=0x30343c;pub const TEXT:u32=0xd2d4d9;pub const MUTED:u32=0x818793;pub const ACCENT:u32=0x96b2d7;pub const SELECTED:u32=0x303e52;pub const GREEN:u32=0xa6bd91;pub const WARNING:u32=0xd8be87;
-pub const DIM:u32=0x696a6d;pub const CANVAS:u32=0x131518;pub const POPOVER:u32=0x25272b;
-pub const UI_FONT:&str="Geist";pub const MONO_FONT:&str="JetBrains Mono";pub const UI_SIZE:f32=13.;
+// Semantic keys resolved using Herdr settings.rs's palette/chrome formulas (runkids/skillshare + herdr-app).
+pub const BG:u32=0x17191d;
+pub const PANEL:u32=0x1d1f24;
+pub const RAISED:u32=0x25282f;
+pub const HOVER:u32=0x30343d;
+pub const BORDER:u32=0x30343c;
+pub const TEXT:u32=0xd2d4d9;
+pub const MUTED:u32=0x818793;
+pub const ACCENT:u32=0x96b2d7;
+pub const SELECTED:u32=0x303e52;
+pub const GREEN:u32=0xa6bd91;
+pub const WARNING:u32=0xe5c07b;
+pub const DANGER:u32=0xf0705f;
+pub const DIM:u32=0x696a6d;
+pub const CANVAS:u32=0x131518;
+pub const POPOVER:u32=0x25272b;
+pub const SOLID:u32=0xeeeeef;
+pub const ON_SOLID:u32=0x16181c;
+pub const UI_FONT:&str="Geist";
+pub const MONO_FONT:&str="JetBrains Mono";
+pub const UI_SIZE:f32=13.;
+
 pub fn load_fonts(cx:&mut App)->Result<(),String> {
  cx.text_system().add_fonts(vec![
   std::borrow::Cow::Borrowed(include_bytes!("../../assets/fonts/Geist.ttf").as_slice()),
@@ -30,11 +48,12 @@ fn resolve(value:u32,s:&Settings)->u32 {
   POPOVER=>if light{bg}else{mix(bg,0xffffff,0.06)},
   RAISED=>if light{mix(bg,0,0.035)}else{mix(bg,0xffffff,0.09)},
   TEXT=>fg,MUTED=>mix(bg,fg,if light{0.66}else{0.6}),DIM=>mix(bg,fg,if light{0.46}else{0.38}),
+  SOLID=>fg,ON_SOLID=>bg,
   // Solid approximations for contrast tests; painting uses the alpha tokens below.
   HOVER=>mix(bg,fg,0.055),BORDER=>mix(bg,fg,0.094),SELECTED=>mix(bg,fg,0.09),
   ACCENT if s.accent==ACCENT=>match s.theme.as_str(){"ink"=>0x91b6ee,"moss"=>0x99b9cd,"paper"=>0x1f62d0,_=>s.accent},
   ACCENT=>s.accent,
-  GREEN if light=>0x1a7f37,WARNING if light=>0x9a6700,
+  GREEN if light=>0x1a7f37,WARNING if light=>0x9a6700,DANGER if light=>0xc62a2a,
   0x545963=>mix(bg,fg,0.38),0x21242a=>mix(bg,fg,0.035),0x252e3c=>mix(bg,fg,0.09),0x2b2e35=>mix(bg,fg,0.07),
   0x393126 if light=>0xfff1d6,0xa3a8b2=>mix(bg,fg,if light{0.66}else{0.6}),other=>other
  }
