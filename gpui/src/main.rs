@@ -21,11 +21,12 @@ mod opening;
 mod terminal;
 mod diagnostics;
 mod git_diff;
+mod baseline;
 use gpui::*;
 use gpui_base::input::{EditorState, InputState, InputEvent};
 actions!(studio, [TogglePalette, SaveDocument, CloseOverlay, FindDocument, CloseDocument, TogglePreview, ToggleTerminal]);
 
-struct Studio { title_menu:Option<usize>, git:ui::git_changes::GitChanges, terminal:Entity<ui::terminal::TerminalView>,pi_trace:Entity<ui::pi_trace::PiTraceView>,terminal_visible:bool,problems_visible:bool,problem_filters:[bool;3],pi_trace_visible:bool,diagnostics:Vec<diagnostics::Diagnostic>,terminal_maximized:bool,terminal_height:f32,problems_height:f32,terminal_drag:Option<terminal::DockDrag>,closing_pending:bool, explorer_visible:bool, explorer_menu:Option<explorer::ContextMenu>, explorer_focus:FocusHandle, explorer_selection:Option<String>, explorer_multi:std::collections::HashSet<String>, explorer_copy:Option<(String,Vec<String>)>, explorer_rename:Option<(String,String)>, open_ticket:u64, workspace_file:Option<String>, dragging_external:bool, explorer:explorer::Explorer, panes:panes::Panes, flow_canvas:Option<Entity<ui::graph::flow::FlowCanvas>>, flow_mode:bool, documents:documents::Documents<Entity<EditorState>>, graph_canvas: Option<Entity<ui::graph::GraphCanvas>>, graph_revision: u64, saving: bool, refreshing: bool, refresh_pending: bool, find_open: bool, find_query: Entity<InputState>, replace_query: Entity<InputState>, preferences: settings::Settings, settings_open: bool, focus_handle: FocusHandle, graph: Option<core::Graph>, selected: Option<String>, editor: Entity<EditorState>, original: String, status: String, conflict: bool, generation: u64, watcher: Option<notify::RecommendedWatcher>, positions: layout::Positions, roles: layout::Roles, zoom: f32, palette: bool, palette_index: usize, role_menu: bool, document_menu: bool, command_search: Entity<InputState>, search: Entity<InputState>, skill_name: Entity<InputState>, creating: bool, scope: filter::Scope, focus: bool, show_missing: bool }
+struct Studio { title_menu:Option<usize>, git:ui::git_changes::GitChanges, baseline:Option<std::sync::Arc<baseline::Baseline>>, trace_profile:std::sync::Arc<baseline::TraceProfile>, eval_suite:Vec<baseline::EvalCase>, eval_verdicts:std::collections::HashMap<String,baseline::EvalVerdict>, active_eval_id:Option<String>, last_trace_run:u64, router_open:bool, router_query:Entity<InputState>, terminal:Entity<ui::terminal::TerminalView>,pi_trace:Entity<ui::pi_trace::PiTraceView>,terminal_visible:bool,problems_visible:bool,problem_filters:[bool;3],pi_trace_visible:bool,diagnostics:Vec<diagnostics::Diagnostic>,terminal_maximized:bool,terminal_height:f32,problems_height:f32,terminal_drag:Option<terminal::DockDrag>,closing_pending:bool, explorer_visible:bool, explorer_menu:Option<explorer::ContextMenu>, explorer_focus:FocusHandle, explorer_selection:Option<String>, explorer_multi:std::collections::HashSet<String>, explorer_copy:Option<(String,Vec<String>)>, explorer_rename:Option<(String,String)>, open_ticket:u64, workspace_file:Option<String>, dragging_external:bool, explorer:explorer::Explorer, panes:panes::Panes, flow_canvas:Option<Entity<ui::graph::flow::FlowCanvas>>, flow_mode:bool, documents:documents::Documents<Entity<EditorState>>, graph_canvas: Option<Entity<ui::graph::GraphCanvas>>, graph_revision: u64, saving: bool, refreshing: bool, refresh_pending: bool, find_open: bool, find_query: Entity<InputState>, replace_query: Entity<InputState>, preferences: settings::Settings, settings_open: bool, focus_handle: FocusHandle, graph: Option<core::Graph>, selected: Option<String>, editor: Entity<EditorState>, original: String, status: String, conflict: bool, generation: u64, watcher: Option<notify::RecommendedWatcher>, positions: layout::Positions, roles: layout::Roles, zoom: f32, palette: bool, palette_index: usize, role_menu: bool, document_menu: bool, command_search: Entity<InputState>, search: Entity<InputState>, skill_name: Entity<InputState>, creating: bool, scope: filter::Scope, focus: bool, show_missing: bool }
 impl Studio {
     fn toggle_terminal(&mut self,window:&mut Window,cx:&mut Context<Self>){
         if !self.composition_ready(window,cx){return;}
@@ -49,9 +50,67 @@ impl Studio {
         self.pi_trace_visible=true;
         self.pi_trace.update(cx,|trace,cx|{trace.start(cwd,&self.preferences.pi_launcher,cx);if !active{trace.copy_command(cx);}});cx.notify();
     }
+    pub(crate) fn reset_baseline(&mut self,cx:&mut Context<Self>){
+        if let Some(graph)=&self.graph{
+            self.baseline=Some(std::sync::Arc::new(baseline::Baseline::capture(graph,&self.diagnostics)));
+            self.status=crate::i18n::text("Session baseline captured · deltas reset to 0").into();
+            cx.notify();
+        }
+    }
+    pub(crate) fn clear_trace_profile(&mut self,cx:&mut Context<Self>){
+        if let Some(graph)=&self.graph{
+            let mut p=(*self.trace_profile).clone();
+            p.clear(std::path::Path::new(&graph.root));
+            self.trace_profile=std::sync::Arc::new(p);
+            self.eval_verdicts.clear();
+            self.status=crate::i18n::text("Cleared multi-run Pi Trace profile").into();
+            cx.notify();
+        }
+    }
+    pub(crate) fn copy_system_prompt_xml(&mut self,cx:&mut Context<Self>){
+        let Some(graph)=&self.graph else{return;};
+        let (xml,tokens,valid)=baseline::build_available_skills_xml(graph);
+        cx.write_to_clipboard(ClipboardItem::new_string(xml));
+        self.status=format!("Copied <available_skills> XML ({valid} skills · ~{tokens} L0 tokens)");
+        cx.notify();
+    }
+    pub(crate) fn run_or_create_eval(&mut self,skill_source:String,window:&mut Window,cx:&mut Context<Self>){
+        let Some(graph)=&self.graph else{return;};
+        let root_path=std::path::PathBuf::from(&graph.root);
+        let case=if let Some(existing)=self.eval_suite.iter().find(|c|c.skill==skill_source).cloned(){
+            existing
+        }else if let Some(created)=baseline::generate_default_eval_case(graph,&skill_source){
+            self.eval_suite.push(created.clone());
+            baseline::save_eval_suite(&root_path,&self.eval_suite);
+            created
+        }else{
+            return;
+        };
+        self.active_eval_id=Some(case.id.clone());
+        let prompt=if case.must_read.is_empty(){
+            case.prompt.clone()
+        }else{
+            format!("{} (Golden Assertion: consult {} before executing commands; budget <= {} tokens)",case.prompt,case.must_read.join(", "),case.max_tokens)
+        };
+        self.dispatch_to_pi(prompt,window,cx);
+    }
+    pub(crate) fn toggle_router(&mut self,window:&mut Window,cx:&mut Context<Self>){
+        self.router_open=!self.router_open;
+        if self.router_open{
+            self.router_query.update(cx,|input,cx|input.focus(window,cx));
+        }else{
+            self.focus_handle.focus(window,cx);
+        }
+        cx.notify();
+    }
     pub(crate) fn dispatch_to_pi(&mut self,prompt:String,window:&mut Window,cx:&mut Context<Self>){
         let Some(cwd)=self.graph.as_ref().map(|g|std::path::PathBuf::from(&g.root)) else{return;};
         if !self.composition_ready(window,cx){return;}
+        if self.baseline.is_none(){
+            if let Some(graph)=&self.graph{
+                self.baseline=Some(std::sync::Arc::new(baseline::Baseline::capture(graph,&self.diagnostics)));
+            }
+        }
         self.show_terminal(window,cx);
         self.pi_trace_visible=true;
         self.pi_trace.update(cx,|trace,cx|trace.start(cwd,&self.preferences.pi_launcher,cx));
@@ -151,7 +210,7 @@ impl Studio {
     }
     fn apply_preferences(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         i18n::set(self.preferences.language);
-        for (input,label) in [(&self.search,"Search files or Skills…"),(&self.command_search,"Type a command…"),(&self.find_query,"Find in document…"),(&self.replace_query,"Replace with…")] {
+        for (input,label) in [(&self.search,"Search files or Skills…"),(&self.command_search,"Type a command…"),(&self.find_query,"Find in document…"),(&self.replace_query,"Replace with…"),(&self.router_query,"Test user prompt routing across Skills…")] {
             input.update(cx,|state,cx|state.set_placeholder(i18n::text(label),window,cx));
         }
         ui::theme::install(&self.preferences,cx);
@@ -163,7 +222,7 @@ impl Studio {
             let ext=std::path::Path::new(&tab.id).extension().and_then(|e|e.to_str()).unwrap_or("txt").to_string();
             tab.editor.update(cx,|editor,cx|{editor.set_editor_style(ui::theme::editor_style());editor.set_soft_wrap(wrap,window,cx);editor.set_line_number(numbers,window,cx);editor.set_highlighter(ext,cx);});
         }
-        for input in [&self.search,&self.skill_name,&self.command_search,&self.find_query,&self.replace_query] {input.update(cx,|state,_|state.set_editor_style(ui::theme::input_style()));}
+        for input in [&self.search,&self.skill_name,&self.command_search,&self.find_query,&self.replace_query,&self.router_query] {input.update(cx,|state,_|state.set_editor_style(ui::theme::input_style()));}
         self.status=match settings::save(&self.preferences){Ok(())=>"Settings saved".into(),Err(e)=>format!("Settings applied, but could not be saved: {e}")};
         cx.notify();
     }
@@ -284,6 +343,7 @@ impl Studio {
         if self.title_menu.take().is_some(){cx.notify();return;}
         if self.explorer_rename.take().is_some(){self.skill_name.update(cx,|input,cx|input.set_value("",window,cx));self.explorer_focus.focus(window,cx);cx.notify();return;}
         if self.explorer_menu.is_some(){self.close_explorer_menu(window,cx);return;}
+        if self.router_open{self.router_open=false;self.focus_handle.focus(window,cx);cx.notify();return;}
         self.palette=false; self.creating=false; self.role_menu=false; self.document_menu=false; self.settings_open=false;
         if let Some(canvas)=&self.graph_canvas{canvas.update(cx,|canvas,cx|canvas.close_reference_menu(cx));}
         if self.find_open{self.close_find(window,cx);}else{self.focus_handle.focus(window,cx);}
@@ -493,12 +553,39 @@ fn main() {
             let command_search = cx.new(|cx| { let mut input=InputState::new(window,cx).placeholder(crate::i18n::text("Type a command…")); input.set_editor_style(ui::theme::input_style()); input });
             let find_query=cx.new(|cx|{let mut input=InputState::new(window,cx).placeholder(crate::i18n::text("Find in document…"));input.set_editor_style(ui::theme::input_style());input});
             let replace_query=cx.new(|cx|{let mut input=InputState::new(window,cx).placeholder(crate::i18n::text("Replace with…"));input.set_editor_style(ui::theme::input_style());input});
+            let router_query=cx.new(|cx|{let mut input=InputState::new(window,cx).placeholder(crate::i18n::text("Test user prompt routing across Skills…"));input.set_editor_style(ui::theme::input_style());input});
             let pi_trace=cx.new(|_|ui::pi_trace::PiTraceView::new());
             let studio = cx.new(|cx| {
                 cx.subscribe(&find_query,|this: &mut Studio,query,event,cx|{if matches!(event,InputEvent::Change){if this.find_open{let query=query.read(cx).value().to_string();this.editor.update(cx,|s,cx|s.set_search_query(query,true,cx));}cx.notify();}}).detach();
                 cx.subscribe(&command_search, |this: &mut Studio, _, event,cx| { if matches!(event,InputEvent::Change){this.palette_index=0;cx.notify();} }).detach();
                 cx.subscribe(&search, |_: &mut Studio, _, event,cx| {if matches!(event,InputEvent::Change){cx.notify();}}).detach();
-                cx.observe(&pi_trace, |_: &mut Studio, _, cx| cx.notify()).detach();
+                cx.subscribe(&router_query, |_: &mut Studio, _, event,cx| {if matches!(event,InputEvent::Change){cx.notify();}}).detach();
+                cx.observe(&pi_trace, |this: &mut Studio, trace, cx| {
+                    let run_id=trace.read(cx).run_counter();
+                    if run_id>this.last_trace_run{
+                        this.last_trace_run=run_id;
+                        let obs_paths=trace.read(cx).all_observed_paths();
+                        let obs_tokens=trace.read(cx).observed_tokens();
+                        let failed=trace.read(cx).has_tool_failure();
+                        if let Some(graph)=&this.graph{
+                            let mut prof=(*this.trace_profile).clone();
+                            prof.record_run(&obs_paths,std::path::Path::new(&graph.root));
+                            this.trace_profile=std::sync::Arc::new(prof);
+                        }
+                        if let Some(eval_id)=this.active_eval_id.take(){
+                            if let Some(case)=this.eval_suite.iter().find(|c|c.id==eval_id){
+                                let verdict=case.evaluate(&obs_paths,obs_tokens,failed);
+                                this.status=if verdict.passed{
+                                    format!("✓ Golden Eval PASSED for {} ({} tok)",case.skill,verdict.observed_tokens)
+                                }else{
+                                    format!("× Golden Eval FAILED for {} (missing reads: [{}])",case.skill,verdict.missing_reads.join(", "))
+                                };
+                                this.eval_verdicts.insert(case.skill.clone(),verdict);
+                            }
+                        }
+                    }
+                    cx.notify();
+                }).detach();
                 let terminal=cx.new(|cx|ui::terminal::TerminalView::new(preferences.terminal_font_size,preferences.terminal_line_height,cx));
                 let mut was_active=false;
                 cx.observe(&terminal,move|_:&mut Studio,terminal,cx|{let active=terminal.read(cx).active();if active!=was_active{was_active=active;cx.notify();}}).detach();
@@ -511,7 +598,7 @@ fn main() {
                         ui::terminal::TerminalEvent::LineHeight(height)=>{this.preferences.terminal_line_height=*height;if let Err(e)=settings::save(&this.preferences){this.status=format!("Unable to save terminal preferences: {e}");}},
                     }cx.notify();
                 }).detach();
-                Studio { title_menu:None, git:Default::default(), terminal,pi_trace,terminal_visible:false,problems_visible:false,problem_filters:[true;3],pi_trace_visible:false,diagnostics:vec![],terminal_maximized:false,terminal_height:320.,problems_height:220.,terminal_drag:None,closing_pending:false, explorer_visible:true, explorer_menu:None, explorer_focus:cx.focus_handle(), explorer_selection:None, explorer_multi:Default::default(), explorer_copy:None, explorer_rename:None, open_ticket:0, workspace_file:None, dragging_external:false, explorer:Default::default(), panes:Default::default(), flow_canvas:None, flow_mode:true, documents:Default::default(), graph_canvas: None, graph_revision: 0, saving: false, refreshing: false, refresh_pending: false, find_open: false, find_query, replace_query, preferences, settings_open: false, focus_handle: cx.focus_handle(), graph: None, selected: None, editor, original: String::new(), status: settings_warning.unwrap_or_else(||"Ready".into()), conflict: false, generation: 0, watcher: None, positions: layout::Positions::new(), roles: layout::Roles::new(), zoom: 1., palette: false, palette_index: 0, role_menu: false, document_menu: false, command_search, search, skill_name, creating: false, scope: filter::Scope::Direct, focus: false, show_missing: false }
+                Studio { title_menu:None, git:Default::default(), baseline:None, trace_profile:Default::default(), eval_suite:vec![], eval_verdicts:Default::default(), active_eval_id:None, last_trace_run:0, router_open:false, router_query, terminal,pi_trace,terminal_visible:false,problems_visible:false,problem_filters:[true;3],pi_trace_visible:false,diagnostics:vec![],terminal_maximized:false,terminal_height:320.,problems_height:220.,terminal_drag:None,closing_pending:false, explorer_visible:true, explorer_menu:None, explorer_focus:cx.focus_handle(), explorer_selection:None, explorer_multi:Default::default(), explorer_copy:None, explorer_rename:None, open_ticket:0, workspace_file:None, dragging_external:false, explorer:Default::default(), panes:Default::default(), flow_canvas:None, flow_mode:true, documents:Default::default(), graph_canvas: None, graph_revision: 0, saving: false, refreshing: false, refresh_pending: false, find_open: false, find_query, replace_query, preferences, settings_open: false, focus_handle: cx.focus_handle(), graph: None, selected: None, editor, original: String::new(), status: settings_warning.unwrap_or_else(||"Ready".into()), conflict: false, generation: 0, watcher: None, positions: layout::Positions::new(), roles: layout::Roles::new(), zoom: 1., palette: false, palette_index: 0, role_menu: false, document_menu: false, command_search, search, skill_name, creating: false, scope: filter::Scope::Direct, focus: false, show_missing: false }
             });
             studio.read(cx).focus_handle.clone().focus(window, cx);
             if let Some(path)=&initial_workspace {

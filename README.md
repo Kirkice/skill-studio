@@ -169,17 +169,18 @@ Windows 上可用 `gpui/smoke.ps1` 检查 Release 程序能否在五秒内创建
 - [x] **多 Skill 全局 L0 汇总与触发冲突审计（`SR404`）**：支持打开多 Skill 父目录时汇总全局 L0 常驻开销，并检测不同 Skill 间的 YAML `description` 触发词高重合冲突。
 - [x] **Live Eval 漏读引用诊断（`⚠ Missed · Fix`）**：结合 `Pi Trace` 实时工具报错与文件读取证据，自动高亮未被读取的关联 `REFERENCE` 卡片并支持一键让 `Pi` 强化路由条件。
 
-### Phase 3：深度评测、会话快照与工作流进阶（待演进 TODO 📋）
-- [ ] **「本轮会话起点」独立基线对比（Session Snapshot vs. Git `HEAD`）**
-  - 记录打开工作区或发起一轮 `Pi` 派发前的内存快照作为「本轮起点」，与基于 `HEAD` 的 Git Diff 区分开，精准衡量**单次 `Pi` 对话**带来的文件改动、引用增减、诊断消除数量与 Token 变化。
-- [ ] **Skill 触发路由沙盒（Trigger Router Sandbox）**
-  - 在多 Skill 工作区提供轻量测试输入框：输入任意用户自然语言请求，实时高亮命中率最高的候选 Skill、展示匹配到的正/负向关键词证据，并对边界模糊的 Skill 组合一键派发 `Pi` 调优。
-- [ ] **多轮 `Pi Trace` 历史对比与冷门重章节画像（Cold Heavy Section Profiler）**
-  - 持久化最近 N 次 `Pi` 调试/评测运行记录，统计跨多次运行从未被 `read` 的参考文档（Dead References）或长期占满 L1 却从不触发子调用的重型章节，给出高置信度的归档/拆分建议。
-- [ ] **交互式拆分预览与一键引用重连（Interactive Reference Extraction）**
-  - 当 `Pi` 将大段内联内容拆分为 `references/*.md` 时，在图谱上提供拆分前后的子图动画过渡与断链自动巡检。
-- [ ] **Skill 规范模板库与导出检查单（Skill Linter & Release Checklist）**
-  - 支持自定义团队级预算阈值（如自定义 L0/L1 上限），并在发布/提交前生成结构化的 Skill 健壮度评分报告。
+### Phase 3：会话快照基线、路由沙盒、契约探针与多轮覆盖率画像（已完成 ✅）
+- [x] **「本轮会话起点」独立基线对比（Session Baseline Snapshot）**
+  - 在打开工作区或首次向 `Pi` 派发指令时自动拍摄内存快照（`baseline::Baseline`），无需依赖 Git 仓库即可实时对比本轮会话的 L0/L1/Total Token 增减（`BASE -X.Xk`）、新增引用文件数（`+Nr`）、章节级瘦身差值及诊断问题消除数（`BASE -N issues`），并支持顶部栏一键 `📷 Base` / `📷 Reset Base*` 重置基线。
+- [x] **多 Skill 触发路由沙盒（Trigger Router Sandbox）**
+  - 在画布顶部栏提供 `🎯 Router`（`🎯 路由沙盒`）仿真栏（打开多 Skill 目录时自动展开）：输入任意用户自然语言请求，实时计算各入口 Skill 的正向触发命中（`+term`）与负向排除惩罚（`−term`，识别 `不负责` / `Do not use for` 等子句），展示 Top 3 候选得分、歧义告警（`⚠ Ambiguous top-2`），并支持点击切换画布或一键 `✦ Tune with Pi` 让 `Pi` 厘清路由边界。
+- [x] **系统提示词 XML 注入透视、CLI PATH 契约探针与黄金断言评测（System Prompt XML Inspector, CLI Probe & Golden Eval Suite）**
+  - 新增 `SR501`（自动扫描 Markdown 代码块与 `cli:` 引用中的可执行命令是否存在于本机 `PATH`，卡片显示 `✓ PATH` / `⚠ Missing PATH`）与 `SR502`（校验 `<available_skills>` 必需的 YAML `name` 与 `description` 契约）；
+  - 顶部栏提供 `📋 <skills> XML`（`📋 系统提示词 XML`）按钮，一键生成并复制 `Pi` 注入 System Prompt 的真实 `<available_skills>` XML 载荷及 L0 Token 统计；
+  - 支持 `.skillrider-eval.json` 黄金回归测试集：点击 `▶ Eval with Pi` 自动生成或运行带必读引用断言（`must_read`）与 Token 预算上限的评测用例，并在 `Pi Trace` 运行结束时自动判定 `✓ PASS` / `× FAIL`。
+- [x] **多轮 `Pi Trace` 历史命中率持久化与「冷/热上下文优化建议」（Hot Inline vs. Cold Prune Profiler）**
+  - 自动将每次 `Pi Trace` 运行的文件读取轨迹持久化至工作区 `.skillrider-profile.json`（顶部栏显示 `📊 N runs ×`）；
+  - 在 `REFERENCE` 卡片上实时标注跨多轮运行的真实命中率（`Hit H/R (P%)`）：对高频必读的小引用给出 `🔥 H/R · ✦ Inline`（一键派发 `Pi` 内联回主文档以省去工具调用往返延迟），对长期 0 命中的僵尸引用给出 `❄ 0/R · ✦ Prune`（一键派发 `Pi` 强化路由条件或归档清理）。
 
 ## 项目目录
 

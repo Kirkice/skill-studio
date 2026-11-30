@@ -237,6 +237,29 @@ const STRINGS: &[(&str, &str)] = &[
     ("✦ Fix with Pi", "✦ Pi 修复"),
     ("▶ Eval with Pi", "▶ Pi 评测"),
     ("⚠ Missed · Fix", "⚠ 漏读 · 修复"),
+    ("🎯 Router", "🎯 路由沙盒"),
+    ("📷 Base", "📷 基线"),
+    ("📷 Reset Base*", "📷 重置基线*"),
+    (
+        "Session baseline captured · deltas reset to 0",
+        "已记录当前会话基线 · 增减对比已归零",
+    ),
+    (
+        "Test user prompt routing across Skills…",
+        "输入测试指令，仿真多 Skill L0 触发路由…",
+    ),
+    (
+        "Type a realistic user request to simulate L0 trigger routing across Skills…",
+        "输入真实用户请求，实时仿真各 Skill 的正向命中与负向排除得分…",
+    ),
+    ("No Skill matched this prompt", "未匹配到任何候选 Skill"),
+    ("⚠ Ambiguous top-2", "⚠ 前两名得分接近"),
+    ("✦ Tune with Pi", "✦ Pi 调优路由"),
+    ("📋 <skills> XML", "📋 系统提示词 XML"),
+    (
+        "Cleared multi-run Pi Trace profile",
+        "已清空多轮 Pi Trace 命中率统计",
+    ),
 ];
 #[cfg(test)]
 mod tests {

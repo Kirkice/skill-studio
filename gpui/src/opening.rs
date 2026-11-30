@@ -51,7 +51,19 @@ impl Studio{
                         this.pi_trace.update(cx, |trace, cx| trace.stop(cx));
                         this.pi_trace_visible=false;
                         let entry_skill=graph.flows.iter().find(|f|f.entry).map(|f|f.source.clone());
-                        this.graph=Some(graph);this.diagnostics=this.graph.as_ref().map(crate::diagnostics::check).unwrap_or_default();this.workspace_file=file.clone();this.documents.clear();this.selected=None;this.original.clear();this.conflict=false;this.find_open=false;
+                        let multi_skills=graph.flows.iter().filter(|f|f.entry).count()>1;
+                        this.graph=Some(graph);this.diagnostics=this.graph.as_ref().map(crate::diagnostics::check).unwrap_or_default();
+                        this.baseline=this.graph.as_ref().map(|g|std::sync::Arc::new(crate::baseline::Baseline::capture(g,&this.diagnostics)));
+                        if let Some(g)=&this.graph{
+                            let r=std::path::Path::new(&g.root);
+                            this.trace_profile=std::sync::Arc::new(crate::baseline::TraceProfile::load(r));
+                            this.eval_suite=crate::baseline::load_eval_suite(r);
+                            this.eval_verdicts.clear();
+                            this.active_eval_id=None;
+                        }
+                        this.router_open=multi_skills;
+                        this.router_query.update(cx,|input,cx|input.set_value("",window,cx));
+                        this.workspace_file=file.clone();this.documents.clear();this.selected=None;this.original.clear();this.conflict=false;this.find_open=false;
                         this.start_watcher(window,cx);
                         if let Some(id)=file{this.select_file(id,true,window,cx);}else if let Some(entry)=entry_skill{this.select_file(entry,false,window,cx);}else{this.status="Folder opened · drop a file to open it in place".into();}
                     }

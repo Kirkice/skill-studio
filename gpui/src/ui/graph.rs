@@ -38,7 +38,16 @@ impl Studio {
         let stages=self.pi_trace.read(cx).graph_stages();
         let metrics=self.pi_trace.read(cx).metric_labels();
         let failed=self.pi_trace.read(cx).has_tool_failure();
-        flow_entity.update(cx,|canvas,cx|{canvas.sync(self.graph_revision,graph,cx);canvas.set_trace(paths,stages,metrics,failed,cx);canvas.set_git(git,cx);});
+        let base_snap=self.baseline.clone();
+        let prof_snap=self.trace_profile.clone();
+        let verdicts_snap=self.eval_verdicts.clone();
+        flow_entity.update(cx,|canvas,cx|{canvas.sync(self.graph_revision,graph,cx);canvas.set_trace(paths,stages,metrics,failed,cx);canvas.set_git(git,cx);canvas.set_baseline(base_snap,cx);canvas.set_profile(prof_snap,verdicts_snap,cx);});
+        let diag_delta=self.baseline.as_ref().and_then(|b|{
+            let diff=self.diagnostics.len() as isize-b.diagnostics_count as isize;
+            if diff==0{None}else{Some((if diff>0{format!("+{diff} issues")}else{format!("{diff} issues")},if diff<0{0x42b883u32}else{0xe5a54bu32}))}
+        });
+        let base_changed=self.baseline.as_ref().is_some_and(|b|b.has_changes(graph,&self.diagnostics));
+        let prof_runs=self.trace_profile.total_runs;
         let mut mode_switch=div().flex().items_center().gap(px(2.)).p(px(2.)).bg(rgb(BG)).rounded(px(6.)).border_1().border_color(rgb(BORDER));
         mode_switch=mode_switch
             .child(icon_label("flow-view",Icon::Branch,crate::i18n::text("Context Budget Map"),self.flow_mode,true).h(px(28.)).px(px(10.)).on_click(cx.listener(|this,_,_,cx|{this.flow_mode=true;cx.notify();})))
@@ -56,9 +65,55 @@ impl Studio {
                 .child(icon_button("layout-reset",Icon::Layout,"Reset to automatic layout",false,true).on_click(cx.listener(|this,_,_,cx|this.reset_layout(cx))));
         }
         header_bar=header_bar.child(div().flex_1())
+            .children((prof_runs>0).then(||div().id("graph-profile-runs").h(px(26.)).px(px(8.)).rounded(px(999.)).bg(visual::tint(0x62c7c7,0.14)).border_1().border_color(visual::tint(0x62c7c7,0.34)).font_family(MONO_FONT).text_size(px(11.)).font_weight(FontWeight::SEMIBOLD).text_color(rgb(0x62c7c7)).flex().items_center().cursor(CursorStyle::PointingHand).hover(|s|s.bg(visual::tint(0x62c7c7,0.24)).border_color(rgb(0x62c7c7))).child(format!("📊 {prof_runs} runs ×"))
+                .on_click(cx.listener(|this,_,_,cx|this.clear_trace_profile(cx)))))
+            .children(diag_delta.map(|(label,color)|div().h(px(26.)).px(px(8.)).rounded(px(999.)).bg(visual::tint(color,0.14)).border_1().border_color(visual::tint(color,0.34)).font_family(MONO_FONT).text_size(px(11.)).font_weight(FontWeight::SEMIBOLD).text_color(rgb(color)).flex().items_center().child(format!("BASE {label}"))))
+            .child(icon_label("graph-xml-copy",Icon::Code,crate::i18n::text("📋 <skills> XML"),false,true).h(px(28.)).px(px(9.)).on_click(cx.listener(|this,_,_,cx|this.copy_system_prompt_xml(cx))))
+            .child(icon_label("graph-router-toggle",Icon::Search,crate::i18n::text("🎯 Router"),self.router_open,true).h(px(28.)).px(px(9.)).on_click(cx.listener(|this,_,w,cx|this.toggle_router(w,cx))))
+            .child(icon_label("graph-baseline-reset",Icon::Check,if base_changed{crate::i18n::text("📷 Reset Base*")}else{crate::i18n::text("📷 Base")},base_changed,true).h(px(28.)).px(px(9.)).on_click(cx.listener(|this,_,_,cx|this.reset_baseline(cx))))
             .child(icon_button("graph-git-diff",Icon::Diff,if self.git.enabled{"Hide Git Diff · HEAD"}else{"Show Git Diff · HEAD"},self.git.enabled,true).on_click(cx.listener(|this,_,_,cx|{this.git.enabled=!this.git.enabled;cx.notify();})))
             .child(icon_button("graph-refresh",Icon::Refresh,"Refresh workspace index and clear Debug highlights",false,true).on_click(cx.listener(|this,_,w,cx|this.refresh_graph(w,cx))));
         panel=panel.child(header_bar);
+        if self.router_open{
+            let q=self.router_query.read(cx).value().to_string();
+            let hits=crate::baseline::rank_skills(graph,&q);
+            let ambiguous=hits.len()>=2&&hits[0].score>0&&(hits[0].score-hits[1].score).abs()<=18;
+            let mut results=div().id("router-sandbox-results").flex_1().min_w(px(0.)).flex().items_center().gap(px(6.)).overflow_x_scroll();
+            if q.trim().is_empty(){
+                results=results.child(div().text_size(px(11.5)).text_color(rgb(MUTED)).child(crate::i18n::text("Type a realistic user request to simulate L0 trigger routing across Skills…")));
+            }else if hits.is_empty(){
+                results=results.child(div().px(px(8.)).py(px(3.)).rounded(px(5.)).bg(visual::tint(0xe06c75,0.14)).text_size(px(11.5)).text_color(rgb(0xe06c75)).child(crate::i18n::text("No Skill matched this prompt")))
+                    .child(div().id("router-fix-empty").h(px(26.)).px(px(9.)).rounded(px(999.)).bg(visual::tint(ACCENT,0.15)).border_1().border_color(visual::tint(ACCENT,0.38)).font_family(MONO_FONT).text_size(px(11.)).font_weight(FontWeight::SEMIBOLD).text_color(rgb(ACCENT)).flex().items_center().cursor(CursorStyle::PointingHand).hover(|s|s.bg(visual::tint(ACCENT,0.28)).border_color(rgb(ACCENT)).text_color(rgb(TEXT))).child(crate::i18n::text("✦ Tune with Pi"))
+                        .on_click({let prompt=crate::baseline::routing_pi_prompt(&q,&hits);cx.listener(move|this,_,w,cx|this.dispatch_to_pi(prompt.clone(),w,cx))}));
+            }else{
+                for (idx,hit) in hits.iter().take(3).enumerate(){
+                    let color=if hit.score<=0{0xe06c75}else if idx==0&&!ambiguous{0x42b883}else if idx<=1&&ambiguous{0xe5a54b}else{0x4ea1ff};
+                    let pos_preview:String=hit.pos_hits.iter().take(3).cloned().collect::<Vec<_>>().join("·");
+                    let neg_preview:String=hit.neg_hits.iter().take(2).cloned().collect::<Vec<_>>().join("·");
+                    let src=hit.source.clone();
+                    let flow_ent=flow_entity.clone();
+                    results=results.child(div().id(("router-hit",idx)).flex_none().h(px(28.)).px(px(9.)).rounded(px(6.)).bg(visual::tint(color,0.13)).border_1().border_color(visual::tint(color,0.34)).flex().items_center().gap(px(6.)).cursor(CursorStyle::PointingHand).hover(|s|s.bg(visual::tint(color,0.22)).border_color(rgb(color)))
+                        .child(div().font_family(MONO_FONT).text_size(px(10.5)).font_weight(FontWeight::BOLD).text_color(rgb(color)).child(format!("#{} {}pt",idx+1,hit.score)))
+                        .child(div().text_size(px(12.)).font_weight(FontWeight::SEMIBOLD).text_color(rgb(TEXT)).child(hit.title.clone()))
+                        .children((!pos_preview.is_empty()).then(||div().px(px(4.5)).py(px(1.)).rounded(px(4.)).bg(visual::tint(0x42b883,0.16)).font_family(MONO_FONT).text_size(px(10.)).text_color(rgb(0x42b883)).child(format!("+{pos_preview}"))))
+                        .children((!neg_preview.is_empty()).then(||div().px(px(4.5)).py(px(1.)).rounded(px(4.)).bg(visual::tint(0xe06c75,0.16)).font_family(MONO_FONT).text_size(px(10.)).text_color(rgb(0xe06c75)).child(format!("−{neg_preview}"))))
+                        .on_click(cx.listener(move|this,_,w,cx|{
+                            let s=src.clone();
+                            flow_ent.update(cx,|canvas,cx|canvas.select_root(s.clone(),cx));
+                            this.select_file(s,false,w,cx);
+                        })));
+                }
+                if ambiguous{
+                    results=results.child(div().flex_none().px(px(6.)).py(px(2.)).rounded(px(4.)).bg(visual::tint(0xe5a54b,0.16)).font_family(MONO_FONT).text_size(px(10.5)).font_weight(FontWeight::SEMIBOLD).text_color(rgb(0xe5a54b)).child(crate::i18n::text("⚠ Ambiguous top-2")));
+                }
+                let tune_prompt=crate::baseline::routing_pi_prompt(&q,&hits);
+                results=results.child(div().id("router-tune-pi").flex_none().h(px(26.)).px(px(9.)).rounded(px(999.)).bg(visual::tint(ACCENT,0.15)).border_1().border_color(visual::tint(ACCENT,0.38)).font_family(MONO_FONT).text_size(px(11.)).font_weight(FontWeight::SEMIBOLD).text_color(rgb(ACCENT)).flex().items_center().cursor(CursorStyle::PointingHand).hover(|s|s.bg(visual::tint(ACCENT,0.28)).border_color(rgb(ACCENT)).text_color(rgb(TEXT))).child(crate::i18n::text("✦ Tune with Pi"))
+                    .on_click(cx.listener(move|this,_,w,cx|this.dispatch_to_pi(tune_prompt.clone(),w,cx))));
+            }
+            panel=panel.child(div().flex_none().h(px(40.)).px(px(12.)).bg(rgb(PANEL)).border_b_1().border_color(rgb(BORDER)).flex().items_center().gap(px(10.))
+                .child(div().w(px(320.)).flex_none().child(input("router-sandbox-input",&self.router_query).h(px(30.))))
+                .child(results));
+        }
         if self.git.enabled{
             use crate::git_diff::Change;
             panel=panel.child(div().px(px(12.)).py(px(5.)).bg(rgb(PANEL)).border_b_1().border_color(rgb(BORDER)).flex().items_center().gap(px(10.)).flex_none().text_size(px(11.)).text_color(rgb(MUTED))

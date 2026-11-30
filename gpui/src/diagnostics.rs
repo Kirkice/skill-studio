@@ -14,36 +14,128 @@ pub struct Diagnostic {
     pub detail: String,
 }
 
-fn extract_frontmatter_description(content: &str) -> String {
+pub fn extract_frontmatter_field(content: &str, key: &str) -> String {
     if !content.starts_with("---") {
         return String::new();
     }
+    let prefix = format!("{key}:");
     let mut lines = content.lines().skip(1);
-    let mut desc = Vec::new();
-    let mut in_desc = false;
+    let mut out = Vec::new();
+    let mut in_field = false;
     for line in &mut lines {
         let trimmed = line.trim();
         if trimmed == "---" {
             break;
         }
-        if let Some(rest) = trimmed.strip_prefix("description:") {
+        if let Some(rest) = trimmed.strip_prefix(&prefix) {
             let val = rest.trim().trim_matches(['"', '\'']);
             if !val.is_empty() && val != "|" && val != ">" && val != "|-" && val != ">-" {
-                desc.push(val.to_string());
+                out.push(val.to_string());
             }
-            in_desc = true;
-        } else if in_desc {
+            in_field = true;
+        } else if in_field {
             if line.starts_with(' ') || line.starts_with('\t') {
-                desc.push(trimmed.to_string());
+                out.push(trimmed.to_string());
             } else {
-                in_desc = false;
+                in_field = false;
             }
         }
     }
-    desc.join(" ")
+    out.join(" ")
 }
 
-fn trigger_terms(text: &str) -> HashSet<String> {
+pub fn extract_frontmatter_description(content: &str) -> String {
+    extract_frontmatter_field(content, "description")
+}
+
+pub fn executable_in_path(bin: &str) -> bool {
+    let bin = bin.trim();
+    if bin.is_empty() {
+        return true;
+    }
+    let Some(path_var) = std::env::var_os("PATH") else {
+        return true;
+    };
+    let exts: &[&str] = if cfg!(windows) {
+        &["", ".exe", ".cmd", ".bat", ".ps1"]
+    } else {
+        &[""]
+    };
+    for dir in std::env::split_paths(&path_var) {
+        for ext in exts {
+            let candidate = dir.join(format!("{bin}{ext}"));
+            if candidate.is_file() {
+                return true;
+            }
+        }
+    }
+    false
+}
+
+pub fn extract_shell_commands(content: &str) -> Vec<(String, usize)> {
+    let builtins: HashSet<&str> = [
+        "cd", "echo", "export", "set", "unset", "alias", "source", "true", "false", "test", "exit",
+        "return", "read", "printf", "pwd", "ls", "dir", "cat", "type", "cp", "mv", "rm", "mkdir",
+        "rmdir", "touch", "chmod", "chown", "grep", "egrep", "fgrep", "sed", "awk", "find", "xargs",
+        "sort", "uniq", "wc", "head", "tail", "cut", "tr", "tee", "less", "more", "which", "where",
+        "env", "sudo", "su", "time", "watch", "sleep", "kill", "pkill", "ps", "top", "df", "du",
+        "tar", "zip", "unzip", "gzip", "gunzip", "curl", "wget", "ssh", "scp", "rsync", "git",
+        "if", "then", "else", "elif", "fi", "for", "in", "do", "done", "while", "until", "case",
+        "esac", "function", "select", "Write-Host", "Write-Output", "Get-ChildItem", "Set-Location",
+        "Get-Content", "Set-Content", "Out-Null", "Select-Object", "Where-Object", "ForEach-Object",
+        "Stop-Process", "Start-Process", "Get-Process", "New-Item", "Remove-Item", "Copy-Item",
+    ]
+    .into_iter()
+    .collect();
+    let mut results = Vec::new();
+    let mut in_shell_fence = false;
+    for (idx, line) in content.lines().enumerate() {
+        let trimmed = line.trim();
+        if let Some(fence) = trimmed.strip_prefix("```") {
+            if in_shell_fence {
+                in_shell_fence = false;
+            } else {
+                let lang = fence.trim().split_whitespace().next().unwrap_or("").to_ascii_lowercase();
+                in_shell_fence = matches!(lang.as_str(), "bash" | "sh" | "zsh" | "shell" | "powershell" | "ps1" | "console" | "cmd");
+            }
+            continue;
+        }
+        if !in_shell_fence || trimmed.is_empty() || trimmed.starts_with('#') || trimmed.starts_with("//") {
+            continue;
+        }
+        let cmd_line = trimmed.strip_prefix('$').or_else(|| trimmed.strip_prefix('>')).unwrap_or(trimmed).trim();
+        for token in cmd_line.split_whitespace() {
+            if token.contains('=') && !token.starts_with('-') {
+                continue;
+            }
+            let clean = token.trim_matches(['"', '\'', '`', '(', ')', ';', '|', '&']);
+            if clean.is_empty()
+                || clean.starts_with('-')
+                || clean.starts_with('$')
+                || clean.starts_with('.')
+                || clean.starts_with('/')
+                || clean.starts_with('\\')
+                || clean.starts_with('<')
+                || clean.contains("://")
+                || clean.contains('{')
+                || clean.contains('}')
+                || builtins.contains(clean)
+            {
+                break;
+            }
+            if clean.len() >= 2
+                && clean.bytes().all(|b| b.is_ascii_alphanumeric() || b"-_".contains(&b))
+                && clean.bytes().any(|b| b.is_ascii_alphabetic())
+            {
+                results.push((clean.to_string(), idx + 1));
+            }
+            break;
+        }
+    }
+    results
+}
+
+pub fn trigger_terms(text: &str) -> HashSet<String> {
     let stop: HashSet<&str> = [
         "when", "user", "use", "skill", "this", "for", "and", "the", "with", "that", "from", "into",
         "only", "not", "走", "当用户", "使用", "需要", "或者", "以及", "不负责", "管理", "查看", "查询",
@@ -131,6 +223,14 @@ impl Diagnostic {
             "SR404" => format!(
                 "Resolve multi-skill trigger collision [{}] at {}: {}. {} Review both skills' YAML frontmatter `description` fields and sharpen their positive triggers and negative boundaries ('不负责...' / 'Do not use for...') so the agent router can distinguish them unambiguously.",
                 self.code, loc, self.message, self.detail
+            ),
+            "SR501" => format!(
+                "Fix CLI contract issue [{}] at {}: {}. {} Check whether the CLI binary name in {} is a typo, requires an installation prerequisite note, or should be updated to the current CLI command.",
+                self.code, loc, self.message, self.detail, self.file
+            ),
+            "SR502" => format!(
+                "Fix System Prompt XML injection contract [{}] in {}: {}. Add a valid `---` YAML frontmatter block at the top of {} with both `name:` and `description:` fields so Pi can register this Skill in `<available_skills>`.",
+                self.code, loc, self.message, self.file
             ),
             _ => format!(
                 "Fix Skill diagnostic [{}] at {}: {} ({})",
@@ -269,10 +369,63 @@ pub fn check(graph: &Graph) -> Vec<Diagnostic> {
                     detail: "This section carries substantial context without delegating to a reference file. Consider extracting it.".into(),
                 });
             }
+            if !graph.root.is_empty() {
+                for call in &stage.calls {
+                    if let Some(bin) = call.target.strip_prefix("cli:") {
+                        if !executable_in_path(bin) {
+                            result.push(Diagnostic {
+                                severity: Severity::Warning,
+                                code: "SR501",
+                                file: flow.source.clone(),
+                                line: Some(call.line),
+                                message: format!("CLI executable `{bin}` not found in system PATH"),
+                                detail: format!("Referenced in section ‘{}’ ({}). Ensure `{bin}` is installed or update the command name.", stage.title, call.title),
+                            });
+                        }
+                    }
+                }
+            }
+        }
+        if !graph.root.is_empty() {
+            let root_path = std::path::Path::new(&graph.root);
+            if let Ok(doc) = crate::core::read_document(root_path, &flow.source) {
+                let mut seen_bins = HashSet::new();
+                for (bin, line) in extract_shell_commands(&doc.content) {
+                    if seen_bins.insert(bin.clone()) && !executable_in_path(&bin) {
+                        result.push(Diagnostic {
+                            severity: Severity::Warning,
+                            code: "SR501",
+                            file: flow.source.clone(),
+                            line: Some(line),
+                            message: format!("CLI executable `{bin}` in code fence not found in system PATH"),
+                            detail: format!(" invoked at {}:{line}. Ensure `{bin}` is installed or fix the command name.", flow.source),
+                        });
+                    }
+                }
+            }
         }
     }
 
     let entries: Vec<&crate::flow::Flow> = graph.flows.iter().filter(|f| f.entry).collect();
+    if !graph.root.is_empty() {
+        let root_path = std::path::Path::new(&graph.root);
+        for flow in &entries {
+            if let Ok(doc) = crate::core::read_document(root_path, &flow.source) {
+                let yaml_name = extract_frontmatter_field(&doc.content, "name");
+                let desc = extract_frontmatter_description(&doc.content);
+                if yaml_name.trim().is_empty() || desc.trim().is_empty() {
+                    result.push(Diagnostic {
+                        severity: Severity::Error,
+                        code: "SR502",
+                        file: flow.source.clone(),
+                        line: Some(1),
+                        message: "Missing YAML `name` or `description` for `<available_skills>` injection".into(),
+                        detail: "Pi requires both `name` and `description` in YAML frontmatter to expose a Skill in the system prompt.".into(),
+                    });
+                }
+            }
+        }
+    }
     if entries.len() > 1 {
         let root_path = std::path::Path::new(&graph.root);
         let mut skill_terms: Vec<(&crate::flow::Flow, HashSet<String>)> = Vec::new();
@@ -386,5 +539,18 @@ description: {big_desc}
         let items = check(&graph);
         let sr404 = items.iter().find(|d| d.code == "SR404").expect("should detect SR404 trigger collision");
         assert!(sr404.pi_prompt().contains("SR404"));
+    }
+    #[test]
+    fn detects_missing_cli_binary_and_missing_yaml_contract() {
+        let dir = tempfile::tempdir().unwrap();
+        std::fs::write(
+            dir.path().join("SKILL.md"),
+            "# 无 Frontmatter 的技能\n\n触发条件：测试。\n\n## 执行命令\n\n```bash\nnonexistent_cli_xyz_98765 +run\n```\n",
+        )
+        .unwrap();
+        let graph = crate::core::open_workspace(dir.path()).unwrap();
+        let items = check(&graph);
+        assert!(items.iter().any(|d| d.code == "SR501"));
+        assert!(items.iter().any(|d| d.code == "SR502"));
     }
 }

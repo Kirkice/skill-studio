@@ -115,11 +115,19 @@ fn has_flow(flows:&[Flow],source:Option<&str>)->bool{source.is_some_and(|source|
 fn restore(history:&mut Vec<Location>,index:usize)->Option<Location>{let location=history.get(index)?.clone();history.truncate(index);Some(location)}
 pub(crate) struct FlowCanvas{
  git:Option<std::sync::Arc<crate::git_diff::Snapshot>>,
+ baseline:Option<std::sync::Arc<crate::baseline::Baseline>>,
+ profile:Option<std::sync::Arc<crate::baseline::TraceProfile>>,
+ verdicts:HashMap<String,crate::baseline::EvalVerdict>,
  owner:WeakEntity<Studio>,graph:Option<Graph>,revision:u64,root:Option<String>,history:Vec<Location>,diagram:Diagram,selected:Option<String>,trace:HashMap<String,State>,stage_events:HashMap<(String,String),State>,metrics:HashMap<(String,String),String>,tool_failed:bool,
  camera:Point<Pixels>,zoom:f32,pan:Option<(Point<Pixels>,Point<Pixels>)>,bounds:Rc<Cell<Bounds<Pixels>>>,last_width:Pixels,center_pending:bool,
 }
 impl FlowCanvas{
- pub(super) fn new(owner:WeakEntity<Studio>)->Self{Self{git:None,owner,graph:None,revision:u64::MAX,root:None,history:vec![],diagram:Default::default(),selected:None,trace:HashMap::new(),stage_events:HashMap::new(),metrics:HashMap::new(),tool_failed:false,camera:Point::default(),zoom:0.78,pan:None,bounds:Rc::new(Cell::new(Bounds::default())),last_width:px(0.),center_pending:true}}
+ pub(super) fn new(owner:WeakEntity<Studio>)->Self{Self{git:None,baseline:None,profile:None,verdicts:HashMap::new(),owner,graph:None,revision:u64::MAX,root:None,history:vec![],diagram:Default::default(),selected:None,trace:HashMap::new(),stage_events:HashMap::new(),metrics:HashMap::new(),tool_failed:false,camera:Point::default(),zoom:0.78,pan:None,bounds:Rc::new(Cell::new(Bounds::default())),last_width:px(0.),center_pending:true}}
+ pub(super) fn select_root(&mut self,source:String,cx:&mut Context<Self>){
+  if self.root.as_deref()!=Some(source.as_str()){
+   self.root=Some(source);self.selected=None;self.history.clear();self.center_pending=true;self.rebuild();cx.notify();
+  }
+ }
  pub(super) fn sync(&mut self,revision:u64,graph:&Graph,cx:&mut Context<Self>){
   if self.revision==revision{return;}let workspace_changed=self.graph.as_ref().is_none_or(|old|old.root!=graph.root);
   self.graph=Some(graph.clone());self.revision=revision;
@@ -129,6 +137,18 @@ impl FlowCanvas{
  }
  pub(super) fn set_trace(&mut self,trace:HashMap<String,State>,events:HashMap<(String,String),State>,metrics:HashMap<(String,String),String>,failed:bool,cx:&mut Context<Self>){if self.trace!=trace||self.stage_events!=events||self.metrics!=metrics||self.tool_failed!=failed{self.trace=trace;self.stage_events=events;self.metrics=metrics;self.tool_failed=failed;cx.notify();}}
  pub(super) fn set_git(&mut self,git:Option<std::sync::Arc<crate::git_diff::Snapshot>>,cx:&mut Context<Self>){if !super::super::git_changes::same_snapshot(&self.git,&git){self.git=git;cx.notify();}}
+ pub(super) fn set_baseline(&mut self,baseline:Option<std::sync::Arc<crate::baseline::Baseline>>,cx:&mut Context<Self>){
+  let same=match(&self.baseline,&baseline){(Some(a),Some(b))=>std::sync::Arc::ptr_eq(a,b),(None,None)=>true,_=>false};
+  if !same{self.baseline=baseline;cx.notify();}
+ }
+ pub(super) fn set_profile(&mut self,profile:std::sync::Arc<crate::baseline::TraceProfile>,verdicts:HashMap<String,crate::baseline::EvalVerdict>,cx:&mut Context<Self>){
+  let same_prof=self.profile.as_ref().is_some_and(|a|std::sync::Arc::ptr_eq(a,&profile));
+  if !same_prof||self.verdicts!=verdicts{
+   self.profile=Some(profile);
+   self.verdicts=verdicts;
+   cx.notify();
+  }
+ }
  fn trace_state(&self,card:&Card)->Option<crate::ui::pi_trace::State>{
   if card.kind=="stage" {return None;}
   if matches!(card.kind,"call"|"tool")&&self.diagram.cards.iter().filter(|c|matches!(c.kind,"call"|"tool")&&c.source==card.source).count()!=1{return None;}
@@ -265,6 +285,37 @@ impl Render for FlowCanvas{
    let select_id=card.id.clone();let source_id=card.id.clone();
    let filename=card.source.rsplit('/').next().unwrap_or(&card.source).to_string();
    let mut actions=div().flex_none().flex().items_center().gap(px(5.*z)).font_family(MONO_FONT);
+   if card.kind=="call"{
+    if let Some((hits,runs,pct))=self.profile.as_ref().and_then(|p|p.hit_rate(&card.source)){
+     let (prof_label,prof_color,prof_action)=if runs>=2&&pct>=80&&card.tokens>0&&card.tokens<=650{
+      (format!("🔥 {hits}/{runs} · ✦ Inline"),0x42b883u32,Some(true))
+     }else if runs>=3&&hits==0{
+      (format!("❄ 0/{runs} · ✦ Prune"),0x4ea1ffu32,Some(false))
+     }else{
+      (format!("Hit {hits}/{runs} ({pct}%)"),0x62c7c7u32,None)
+     };
+     let ref_src=card.source.clone();let ref_ev=card.evidence.clone().unwrap_or((card.source.clone(),card.line.max(1)));
+     let pill=div().id(("flow-prof-hit",i)).px(px(6.*z)).py(px(1.5*z)).rounded(px(999.)).bg(visual::tint(prof_color,0.15)).border_1().border_color(visual::tint(prof_color,0.38)).text_size(px(9.5*z)).line_height(px(13.*z)).font_weight(FontWeight::SEMIBOLD).text_color(rgb(prof_color)).child(prof_label);
+     actions=actions.child(if let Some(inline_it)=prof_action{
+      pill.cursor(CursorStyle::PointingHand).hover(|s|s.bg(visual::tint(prof_color,0.28)).border_color(rgb(prof_color)).text_color(rgb(TEXT)))
+       .on_mouse_down(MouseButton::Left,|_,_,cx|cx.stop_propagation())
+       .on_click(cx.listener(move|this,_,w,cx|{
+        cx.stop_propagation();
+        let prompt=if inline_it{
+         format!("Multi-run Pi Trace profiling shows reference `{ref_src}` (linked at `{}:{}`) was read in {hits}/{runs} runs ({pct}%). Because it is small and needed on almost every turn, inline its essential content directly into `{}` around line {} to eliminate an extra `read` tool round-trip.",ref_ev.0,ref_ev.1,ref_ev.0,ref_ev.1)
+        }else{
+         format!("Multi-run Pi Trace profiling shows reference `{ref_src}` (linked at `{}:{}`) had 0/{runs} reads across recent runs. Inspect `{ref_src}` and `{}:{}`: either sharpen the routing condition so the agent knows when to read it, or archive/remove it if obsolete.",ref_ev.0,ref_ev.1,ref_ev.0,ref_ev.1)
+        };
+        this.dispatch_pi(prompt,w,cx);
+       }))
+     }else{pill});
+    }
+   }else if card.kind=="tool"&&card.source.starts_with("cli:"){
+    let bin=card.source.trim_start_matches("cli:").to_string();
+    let ok=crate::diagnostics::executable_in_path(&bin);
+    let (cli_lbl,cli_col)=if ok{("✓ PATH",0x42b883u32)}else{("⚠ Missing PATH",0xe06c75u32)};
+    actions=actions.child(div().px(px(5.5*z)).py(px(1.5*z)).rounded(px(999.)).bg(visual::tint(cli_col,0.15)).border_1().border_color(visual::tint(cli_col,0.36)).text_size(px(9.5*z)).line_height(px(13.*z)).font_weight(FontWeight::SEMIBOLD).text_color(rgb(cli_col)).child(cli_lbl));
+   }
    if missed_ref{
     let miss_src=card.source.clone();let miss_ev=card.evidence.clone().unwrap_or((card.source.clone(),card.line.max(1)));
     actions=actions.child(div().id(("flow-missed-ref",i)).px(px(6.5*z)).py(px(1.5*z)).rounded(px(999.)).bg(visual::tint(0xe5a54b,0.18)).border_1().border_color(visual::tint(0xe5a54b,0.45)).text_size(px(9.5*z)).line_height(px(13.*z)).font_weight(FontWeight::SEMIBOLD).text_color(rgb(0xe5a54b)).cursor(CursorStyle::PointingHand).hover(|s|s.bg(visual::tint(0xe5a54b,0.3)).border_color(rgb(0xe5a54b)).text_color(rgb(TEXT))).child(crate::i18n::text("⚠ Missed · Fix"))
@@ -323,12 +374,19 @@ impl Render for FlowCanvas{
    }
    let (hero_val,hero_unit,sub_metric)=match card.kind{
     "main"|"subroot"=>{
-     let delta_str=self.git.as_ref().and_then(|files|files.get(&card.source)).and_then(|f|f.head_total_tokens).and_then(|h|fmt_delta(card.tokens,h)).map(|(d,_)|d);
+     let base_tot=self.baseline.as_ref().and_then(|b|b.flows.get(&card.source)).map(|f|f.total_tokens);
+     let head_tot=self.git.as_ref().and_then(|files|files.get(&card.source)).and_then(|f|f.head_total_tokens);
+     let delta_str=base_tot.and_then(|h|fmt_delta(card.tokens,h)).or_else(||head_tot.and_then(|h|fmt_delta(card.tokens,h))).map(|(d,_)|d);
      let sub=if let Some(d)=delta_str{format!("Δ{d}")}else if card.sub_tokens>0{format!("+{} lazy",fmt_num(card.sub_tokens))}else{"entry".into()};
      (fmt_num(card.tokens),"tok",sub)
     },
     "call"=>(if card.tokens>0{format!("+{}",fmt_num(card.tokens))}else{format!("L{}",card.line)},if card.tokens>0{"tok"}else{""},if card.sub_tokens>0{format!("∑{}",fmt_num(card.tokens+card.sub_tokens))}else{String::new()}),
-    "stage"=>(if card.tokens>0{fmt_num(card.tokens)}else{format!("L{}",card.line)},if card.tokens>0{"tok"}else{""},if card.tokens>0{format!("{:.0}%",card.share*100.)}else{String::new()}),
+    "stage"=>{
+     let base_stg=self.baseline.as_ref().and_then(|b|b.flows.get(&card.source)).and_then(|f|f.stages.get(&card.title)).copied();
+     let stg_delta=base_stg.and_then(|h|fmt_delta(card.tokens,h)).map(|(d,_)|d);
+     let sub=if let Some(d)=stg_delta{format!("Δ{d}")}else if card.tokens>0{format!("{:.0}%",card.share*100.)}else{String::new()};
+     (if card.tokens>0{fmt_num(card.tokens)}else{format!("L{}",card.line)},if card.tokens>0{"tok"}else{""},sub)
+    },
     _=>(format!("L{}",card.line),"",String::new()),
    };
    let bar_ratio=match card.kind{
@@ -447,13 +505,15 @@ impl Render for FlowCanvas{
    trail=trail.child(button(("flow-crumb",i),title,false,true).h(px(26.)).max_w(px(200.)).on_click(cx.listener(move|this,_,_,cx|this.go_back(i,cx)))).child(caption("›"));
   }
   if let Some(f)=&current_flow{
-   let head_tot=self.git.as_ref().and_then(|files|files.get(&f.source)).and_then(|g|g.head_total_tokens);
-   let tot_delta=head_tot.and_then(|h|fmt_delta(f.total_tokens,h));
+   let base_flow=self.baseline.as_ref().and_then(|b|b.flows.get(&f.source));
+   let base_tot=base_flow.and_then(|b|fmt_delta(f.total_tokens,b.total_tokens)).map(|(d,c)|(format!("BASE {d}"),c));
+   let head_tot=self.git.as_ref().and_then(|files|files.get(&f.source)).and_then(|g|g.head_total_tokens).and_then(|h|fmt_delta(f.total_tokens,h)).map(|(d,c)|(format!("HEAD {d}"),c));
+   let tot_delta=base_tot.or(head_tot);
    trail=trail.child(div().h(px(28.)).flex().items_center().gap(px(7.)).px(px(10.)).rounded(px(6.)).bg(rgb(RAISED)).border_1().border_color(rgb(BORDER))
     .child(icon(Icon::Skill).size(px(13.)).text_color(rgb(ACCENT)))
     .child(div().text_size(px(13.)).font_weight(FontWeight::SEMIBOLD).text_color(rgb(TEXT)).child(f.title.clone()))
     .child(div().font_family(MONO_FONT).text_size(px(11.5)).font_weight(FontWeight::MEDIUM).text_color(rgb(ACCENT)).child(fmt_tok(f.total_tokens)))
-    .children(tot_delta.map(|(d,c)|div().px(px(5.5)).py(px(1.)).rounded(px(999.)).bg(visual::tint(c,0.15)).font_family(MONO_FONT).text_size(px(10.5)).font_weight(FontWeight::SEMIBOLD).text_color(rgb(c)).child(format!("HEAD {d}")))));
+    .children(tot_delta.map(|(d,c)|div().px(px(5.5)).py(px(1.)).rounded(px(999.)).bg(visual::tint(c,0.15)).font_family(MONO_FONT).text_size(px(10.5)).font_weight(FontWeight::SEMIBOLD).text_color(rgb(c)).child(d))));
   }
   nav_left=nav_left.child(trail);
   let header_strip=if let Some(f)=&current_flow{
@@ -461,9 +521,11 @@ impl Render for FlowCanvas{
    let l1_color=heat_color(f.body_tokens,true);
    let total_reach=(f.total_tokens+f.ref_tokens).max(1);
    let deferred_pct=((f.ref_tokens as f32/total_reach as f32)*100.).round() as usize;
+   let base_flow=self.baseline.as_ref().and_then(|b|b.flows.get(&f.source));
    let git_file=self.git.as_ref().and_then(|files|files.get(&f.source));
-   let l0_delta=git_file.and_then(|g|g.head_frontmatter_tokens).and_then(|h|fmt_delta(f.frontmatter_tokens,h));
-   let l1_delta=git_file.and_then(|g|g.head_body_tokens).and_then(|h|fmt_delta(f.body_tokens,h));
+   let l0_delta=base_flow.and_then(|b|fmt_delta(f.frontmatter_tokens,b.frontmatter_tokens)).or_else(||git_file.and_then(|g|g.head_frontmatter_tokens).and_then(|h|fmt_delta(f.frontmatter_tokens,h)));
+   let l1_delta=base_flow.and_then(|b|fmt_delta(f.body_tokens,b.body_tokens)).or_else(||git_file.and_then(|g|g.head_body_tokens).and_then(|h|fmt_delta(f.body_tokens,h)));
+   let ref_delta=base_flow.and_then(|b|{let diff=f.ref_files as isize-b.ref_files as isize;if diff==0{None}else{Some((if diff>0{format!("+{diff}r")}else{format!("{diff}r")},if diff>0{0x42b883}else{0xe5a54b}))}});
    div().flex_none().h(px(42.)).px(px(14.)).bg(rgb(PANEL)).border_b_1().border_color(rgb(BORDER)).flex().items_center().justify_between().gap(px(12.))
     .child(nav_left)
     .child(div().flex_none().flex().items_center().gap(px(8.)).font_family(MONO_FONT).text_size(px(11.5))
@@ -473,17 +535,24 @@ impl Render for FlowCanvas{
      .child(div().flex_none().h(px(26.)).px(px(9.)).rounded(px(5.)).bg(visual::tint(l1_color,0.13)).border_1().border_color(visual::tint(l1_color,0.28)).text_color(rgb(l1_color)).font_weight(FontWeight::SEMIBOLD).flex().items_center().gap(px(5.))
       .child(format!("L1·{}s {}",f.stages.len(),fmt_tok(f.body_tokens)))
       .children(l1_delta.map(|(d,c)|div().px(px(4.5)).rounded(px(999.)).bg(visual::tint(c,0.18)).text_size(px(10.)).text_color(rgb(c)).child(d))))
-     .child(div().flex_none().h(px(26.)).px(px(9.)).rounded(px(5.)).bg(visual::tint(0x62c7c7,0.13)).border_1().border_color(visual::tint(0x62c7c7,0.28)).text_color(rgb(0x62c7c7)).font_weight(FontWeight::SEMIBOLD).flex().items_center().child(format!("L2·{}r +{} ({deferred_pct}% lazy)",f.ref_files,fmt_num(f.ref_tokens))))
+     .child(div().flex_none().h(px(26.)).px(px(9.)).rounded(px(5.)).bg(visual::tint(0x62c7c7,0.13)).border_1().border_color(visual::tint(0x62c7c7,0.28)).text_color(rgb(0x62c7c7)).font_weight(FontWeight::SEMIBOLD).flex().items_center().gap(px(5.))
+      .child(format!("L2·{}r +{} ({deferred_pct}% lazy)",f.ref_files,fmt_num(f.ref_tokens)))
+      .children(ref_delta.map(|(d,c)|div().px(px(4.5)).rounded(px(999.)).bg(visual::tint(c,0.18)).text_size(px(10.)).text_color(rgb(c)).child(d))))
      .child(div().w(px(1.)).h(px(16.)).bg(rgb(BORDER)))
      .child(div().flex_none().flex().items_center().gap(px(8.)).font_family(UI_FONT).text_size(px(11.5)).text_color(rgb(MUTED))
       .child(div().flex().items_center().gap(px(4.)).child(div().w(px(7.)).h(px(7.)).rounded(px(3.5)).bg(rgb(0x42b883))).child("Light"))
       .child(div().flex().items_center().gap(px(4.)).child(div().w(px(7.)).h(px(7.)).rounded(px(3.5)).bg(rgb(0x4ea1ff))).child("Normal"))
       .child(div().flex().items_center().gap(px(4.)).child(div().w(px(7.)).h(px(7.)).rounded(px(3.5)).bg(rgb(0xe5a54b))).child("Heavy"))
       .child(div().flex().items_center().gap(px(4.)).child(div().w(px(7.)).h(px(7.)).rounded(px(3.5)).bg(rgb(0xe06c75))).child("Bloated"))
-      .child(div().id("flow-eval-pi").ml(px(4.)).h(px(26.)).px(px(9.)).rounded(px(999.)).bg(visual::tint(ACCENT,0.14)).border_1().border_color(visual::tint(ACCENT,0.38)).font_family(MONO_FONT).text_size(px(11.)).font_weight(FontWeight::SEMIBOLD).text_color(rgb(ACCENT)).flex().items_center().cursor(CursorStyle::PointingHand).hover(|s|s.bg(visual::tint(ACCENT,0.25)).border_color(rgb(ACCENT)).text_color(rgb(TEXT))).child(crate::i18n::text("▶ Eval with Pi"))
-       .on_click({let eval_src=f.source.clone();let eval_title=f.title.clone();cx.listener(move|this,_,w,cx|{
-        let prompt=format!("Dry-run and evaluate Skill `{eval_title}` (`{eval_src}`): read `{eval_src}`, simulate a realistic user request that triggers this skill, report each stage via `skillrider_stage`, verify whether linked reference files are read when needed, and summarize any context bloat or routing gaps.");
-        this.dispatch_pi(prompt,w,cx);
+      .child(div().id("flow-eval-pi").ml(px(4.)).h(px(26.)).px(px(9.)).rounded(px(999.)).bg(visual::tint(ACCENT,0.14)).border_1().border_color(visual::tint(ACCENT,0.38)).font_family(MONO_FONT).text_size(px(11.)).font_weight(FontWeight::SEMIBOLD).text_color(rgb(ACCENT)).flex().items_center().gap(px(5.)).cursor(CursorStyle::PointingHand).hover(|s|s.bg(visual::tint(ACCENT,0.25)).border_color(rgb(ACCENT)).text_color(rgb(TEXT)))
+       .child(crate::i18n::text("▶ Eval with Pi"))
+       .children(self.verdicts.get(&f.source).map(|v|{
+        let (v_lbl,v_col)=if v.passed{("✓ PASS",0x42b883u32)}else{("× FAIL",0xe06c75u32)};
+        div().px(px(4.5)).rounded(px(999.)).bg(visual::tint(v_col,0.22)).text_size(px(10.)).text_color(rgb(v_col)).child(v_lbl)
+       }))
+       .on_click({let eval_src=f.source.clone();cx.listener(move|this,_,w,cx|{
+        let s=eval_src.clone();
+        let _=this.owner.update(cx,|studio,cx|studio.run_or_create_eval(s,w,cx));
        })}))))
   }else{
    div().flex_none().h(px(42.)).px(px(14.)).bg(rgb(PANEL)).border_b_1().border_color(rgb(BORDER)).flex().items_center().text_size(px(12.)).text_color(rgb(MUTED)).child(crate::i18n::text("Context Budget Map: inspect section token weights and progressive disclosure costs."))

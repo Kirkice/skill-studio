@@ -51,6 +51,7 @@ pub(crate) struct PiTraceView {
     graph_highlights_hidden: bool,
     stages: std::collections::HashMap<(String, String), State>,
     tokens: u64,
+    run_counter: u64,
     telemetry: Vec<String>,
     metrics: std::collections::HashMap<
         (String, String),
@@ -74,12 +75,25 @@ impl PiTraceView {
             stages: Default::default(),
             graph_highlights_hidden: false,
             tokens: 0,
+            run_counter: 0,
             telemetry: vec![],
             metrics: Default::default(),
         }
     }
     pub fn active(&self) -> bool {
         self.bridge.is_some()
+    }
+    pub(crate) fn run_counter(&self) -> u64 {
+        self.run_counter
+    }
+    pub(crate) fn observed_tokens(&self) -> u64 {
+        self.tokens
+    }
+    pub(crate) fn all_observed_paths(&self) -> std::collections::HashSet<String> {
+        self.calls
+            .iter()
+            .filter_map(|c| c.path.clone())
+            .collect()
     }
     pub(crate) fn has_tool_failure(&self) -> bool {
         if self.graph_highlights_hidden {
@@ -308,6 +322,7 @@ impl PiTraceView {
             }
             "agent_settled" => {
                 self.finish_pending();
+                self.run_counter = self.run_counter.saturating_add(1);
                 self.status = "Run finished · listening".into();
             }
             "session_shutdown" => {
