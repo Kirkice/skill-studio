@@ -412,7 +412,7 @@ impl Render for FlowCanvas{
        .child(div().text_size(px(12.*z)).line_height(px(15.*z)).font_weight(FontWeight::BOLD).text_color(rgb(if selected{visual::INCOMING}else{TEXT})).child(hero_val))
        .children((!hero_unit.is_empty()).then(||div().text_size(px(9.5*z)).line_height(px(13.*z)).text_color(rgb(color)).child(hero_unit)))
        .children((!sub_metric.is_empty()).then(||div().ml(px(3.*z)).text_size(px(9.5*z)).line_height(px(13.*z)).text_color(rgb(MUTED)).child(format!("· {sub_metric}"))))))
-     .child(div().h(px(if compact{44.*z}else{40.*z})).flex_none().flex().items_center().overflow_hidden().text_size(px(14.5*z)).line_height(px(19.*z)).font_weight(FontWeight::SEMIBOLD).text_color(rgb(TEXT)).child(card.title.clone()))
+     .child(div().h(px(if compact{44.*z}else{40.*z})).flex_none().flex().items_center().overflow_hidden().text_size(px(14.5*z)).line_height(px(19.*z)).font_weight(FontWeight::SEMIBOLD).text_color(rgb(TEXT)).child(div().w_full().min_w(px(0.)).line_clamp(2).child(card.title.clone())))
      .children((!compact&&bar_ratio>0.).then(||div().h(px(6.*z)).w(px(track_w)).flex_none().rounded(px(999.)).bg(visual::tint(color,0.14)).relative().overflow_hidden()
       .child(div().h_full().w(px(fill_w.max(6.*z))).rounded(px(999.)).bg(rgb(runtime.map(runtime_color).unwrap_or(color))))
       .children((code_w>2.*z).then(||div().absolute().top_0().left(px((fill_w-code_w).max(0.))).h_full().w(px(code_w.max(4.*z))).rounded(px(999.)).bg(rgb(0xd6a875))))))
@@ -485,35 +485,41 @@ impl Render for FlowCanvas{
   if self.diagram.cards.is_empty(){content=content.child(div().size_full().flex().items_center().justify_center().text_color(rgb(MUTED)).child(crate::i18n::text("No SKILL.md entry found. Switch to References or open a Skill workspace.")));}
   let entry_roots:Vec<_>=self.graph.as_ref().map(|g|g.flows.iter().filter(|f|f.entry).collect()).unwrap_or_default();
   let catalog_l0_tokens:usize=entry_roots.iter().map(|r|r.frontmatter_tokens).sum();
-  let mut nav_left=div().flex().items_center().gap(px(8.)).min_w(px(0.)).overflow_hidden();
+  let mut nav_left=div().flex_1().flex().items_center().gap(px(8.)).min_w(px(0.)).overflow_hidden();
   if entry_roots.len()>1{
    let cat_color=if catalog_l0_tokens>1500{0xe06c75}else if catalog_l0_tokens>800{0xe5a54b}else{0x4ea1ff};
    nav_left=nav_left.child(div().flex_none().h(px(26.)).px(px(8.)).rounded(px(5.)).bg(visual::tint(cat_color,0.13)).border_1().border_color(visual::tint(cat_color,0.3)).font_family(MONO_FONT).text_size(px(11.)).font_weight(FontWeight::SEMIBOLD).text_color(rgb(cat_color)).flex().items_center().child(format!("∑{} skills · L0 {}",entry_roots.len(),fmt_tok(catalog_l0_tokens))));
+   let mut root_tabs=div().id("flow-root-tabs").flex_1().min_w(px(0.)).flex().items_center().gap(px(5.)).overflow_x_scroll();
    for(i,root)in entry_roots.iter().enumerate(){
     let id=root.source.clone();
-    nav_left=nav_left.child(button(("flow-root",i),format!("{} ({})",root.title,fmt_tok(root.total_tokens)),Some(&id)==self.root.as_ref(),true).h(px(28.)).max_w(px(240.)).on_click(cx.listener(move|this,_,_,cx|{this.root=Some(id.clone());this.selected=None;this.history.clear();this.center_pending=true;this.rebuild();cx.notify();})));
+    let full_label:SharedString=format!("{}\n{} · {}",root.title,root.source,fmt_tok(root.total_tokens)).into();
+    root_tabs=root_tabs.child(button(("flow-root",i),format!("{} ({})",root.title,fmt_tok(root.total_tokens)),Some(&id)==self.root.as_ref(),true).h(px(28.)).max_w(px(210.)).tooltip(move|_,cx|cx.new(|_|Hint(full_label.clone())).into()).on_click(cx.listener(move|this,_,_,cx|{this.root=Some(id.clone());this.selected=None;this.history.clear();this.center_pending=true;this.rebuild();cx.notify();})));
    }
-   nav_left=nav_left.child(separator());
+   nav_left=nav_left.child(root_tabs).child(separator());
   }
-  let mut trail=div().id("flow-breadcrumbs").flex().items_center().gap(px(6.)).min_w(px(0.)).overflow_x_scroll();
+  let mut trail=div().id("flow-breadcrumbs").flex_none().flex().items_center().gap(px(6.)).min_w(px(0.)).max_w(px(320.)).overflow_hidden();
   if !self.history.is_empty(){
    let last=self.history.len()-1;
    trail=trail.child(icon_button("flow-back",Icon::ArrowLeft,"Return to parent graph",false,true).w(px(26.)).h(px(26.)).on_click(cx.listener(move|this,_,_,cx|this.go_back(last,cx))));
   }
   for (i,location)in self.history.iter().enumerate(){
    let title=self.graph.as_ref().and_then(|g|g.flows.iter().find(|f|f.source==location.source)).map(|f|f.title.clone()).unwrap_or_else(||location.source.clone());
-   trail=trail.child(button(("flow-crumb",i),title,false,true).h(px(26.)).max_w(px(200.)).on_click(cx.listener(move|this,_,_,cx|this.go_back(i,cx)))).child(caption("›"));
+   trail=trail.child(button(("flow-crumb",i),title,false,true).h(px(26.)).max_w(px(160.)).on_click(cx.listener(move|this,_,_,cx|this.go_back(i,cx)))).child(caption("›"));
   }
   if let Some(f)=&current_flow{
    let base_flow=self.baseline.as_ref().and_then(|b|b.flows.get(&f.source));
    let base_tot=base_flow.and_then(|b|fmt_delta(f.total_tokens,b.total_tokens)).map(|(d,c)|(format!("BASE {d}"),c));
    let head_tot=self.git.as_ref().and_then(|files|files.get(&f.source)).and_then(|g|g.head_total_tokens).and_then(|h|fmt_delta(f.total_tokens,h)).map(|(d,c)|(format!("HEAD {d}"),c));
    let tot_delta=base_tot.or(head_tot);
-   trail=trail.child(div().h(px(28.)).flex().items_center().gap(px(7.)).px(px(10.)).rounded(px(6.)).bg(rgb(RAISED)).border_1().border_color(rgb(BORDER))
-    .child(icon(Icon::Skill).size(px(13.)).text_color(rgb(ACCENT)))
-    .child(div().text_size(px(13.)).font_weight(FontWeight::SEMIBOLD).text_color(rgb(TEXT)).child(f.title.clone()))
-    .child(div().font_family(MONO_FONT).text_size(px(11.5)).font_weight(FontWeight::MEDIUM).text_color(rgb(ACCENT)).child(fmt_tok(f.total_tokens)))
-    .children(tot_delta.map(|(d,c)|div().px(px(5.5)).py(px(1.)).rounded(px(999.)).bg(visual::tint(c,0.15)).font_family(MONO_FONT).text_size(px(10.5)).font_weight(FontWeight::SEMIBOLD).text_color(rgb(c)).child(d))));
+   if entry_roots.len()<=1 || !self.history.is_empty() || tot_delta.is_some(){
+    let badge_tip:SharedString=format!("{}\n{}",f.title,f.source).into();
+    trail=trail.child(div().id("flow-active-skill-badge").h(px(28.)).max_w(px(280.)).flex().items_center().gap(px(7.)).px(px(10.)).rounded(px(6.)).bg(rgb(RAISED)).border_1().border_color(rgb(BORDER)).overflow_hidden()
+     .tooltip(move|_,cx|cx.new(|_|Hint(badge_tip.clone())).into())
+     .child(icon(Icon::Skill).size(px(13.)).flex_none().text_color(rgb(ACCENT)))
+     .child(div().flex_1().min_w(px(0.)).truncate().text_size(px(13.)).font_weight(FontWeight::SEMIBOLD).text_color(rgb(TEXT)).child(f.title.clone()))
+     .child(div().flex_none().font_family(MONO_FONT).text_size(px(11.5)).font_weight(FontWeight::MEDIUM).text_color(rgb(ACCENT)).child(fmt_tok(f.total_tokens)))
+     .children(tot_delta.map(|(d,c)|div().flex_none().px(px(5.5)).py(px(1.)).rounded(px(999.)).bg(visual::tint(c,0.15)).font_family(MONO_FONT).text_size(px(10.5)).font_weight(FontWeight::SEMIBOLD).text_color(rgb(c)).child(d))));
+   }
   }
   nav_left=nav_left.child(trail);
   let header_strip=if let Some(f)=&current_flow{

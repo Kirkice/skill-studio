@@ -92,11 +92,13 @@ impl Studio {
                     let neg_preview:String=hit.neg_hits.iter().take(2).cloned().collect::<Vec<_>>().join("·");
                     let src=hit.source.clone();
                     let flow_ent=flow_entity.clone();
-                    results=results.child(div().id(("router-hit",idx)).flex_none().h(px(28.)).px(px(9.)).rounded(px(6.)).bg(visual::tint(color,0.13)).border_1().border_color(visual::tint(color,0.34)).flex().items_center().gap(px(6.)).cursor(CursorStyle::PointingHand).hover(|s|s.bg(visual::tint(color,0.22)).border_color(rgb(color)))
-                        .child(div().font_family(MONO_FONT).text_size(px(10.5)).font_weight(FontWeight::BOLD).text_color(rgb(color)).child(format!("#{} {}pt",idx+1,hit.score)))
-                        .child(div().text_size(px(12.)).font_weight(FontWeight::SEMIBOLD).text_color(rgb(TEXT)).child(hit.title.clone()))
-                        .children((!pos_preview.is_empty()).then(||div().px(px(4.5)).py(px(1.)).rounded(px(4.)).bg(visual::tint(0x42b883,0.16)).font_family(MONO_FONT).text_size(px(10.)).text_color(rgb(0x42b883)).child(format!("+{pos_preview}"))))
-                        .children((!neg_preview.is_empty()).then(||div().px(px(4.5)).py(px(1.)).rounded(px(4.)).bg(visual::tint(0xe06c75,0.16)).font_family(MONO_FONT).text_size(px(10.)).text_color(rgb(0xe06c75)).child(format!("−{neg_preview}"))))
+                    let title_tip:SharedString=format!("{}\n{}",hit.title,hit.source).into();
+                    results=results.child(div().id(("router-hit",idx)).flex_none().h(px(28.)).max_w(px(320.)).px(px(9.)).rounded(px(6.)).bg(visual::tint(color,0.13)).border_1().border_color(visual::tint(color,0.34)).flex().items_center().gap(px(6.)).overflow_hidden().cursor(CursorStyle::PointingHand).hover(|s|s.bg(visual::tint(color,0.22)).border_color(rgb(color)))
+                        .tooltip(move|_,cx|cx.new(|_|Hint(title_tip.clone())).into())
+                        .child(div().flex_none().font_family(MONO_FONT).text_size(px(10.5)).font_weight(FontWeight::BOLD).text_color(rgb(color)).child(format!("#{} {}pt",idx+1,hit.score)))
+                        .child(div().min_w(px(0.)).max_w(px(150.)).truncate().text_size(px(12.)).font_weight(FontWeight::SEMIBOLD).text_color(rgb(TEXT)).child(hit.title.clone()))
+                        .children((!pos_preview.is_empty()).then(||div().flex_none().px(px(4.5)).py(px(1.)).rounded(px(4.)).bg(visual::tint(0x42b883,0.16)).font_family(MONO_FONT).text_size(px(10.)).text_color(rgb(0x42b883)).child(format!("+{pos_preview}"))))
+                        .children((!neg_preview.is_empty()).then(||div().flex_none().px(px(4.5)).py(px(1.)).rounded(px(4.)).bg(visual::tint(0xe06c75,0.16)).font_family(MONO_FONT).text_size(px(10.)).text_color(rgb(0xe06c75)).child(format!("−{neg_preview}"))))
                         .on_click(cx.listener(move|this,_,w,cx|{
                             let s=src.clone();
                             flow_ent.update(cx,|canvas,cx|canvas.select_root(s.clone(),cx));

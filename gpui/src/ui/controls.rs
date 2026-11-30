@@ -8,11 +8,11 @@ use gpui_base::input::InputState;
 pub fn button(id: impl Into<ElementId>, label: impl Into<SharedString>, active: bool, enabled: bool) -> Stateful<Div> {
     let label:SharedString=label.into();let label:SharedString=crate::i18n::text(label.as_ref()).to_owned().into();
     let bg = if active { SELECTED } else { PANEL };
-    div().id(id).h(px(28.)).flex_none().px(px(10.)).flex().items_center().justify_center().gap(px(6.)).rounded(px(5.))
+    div().id(id).h(px(28.)).flex_none().px(px(10.)).flex().items_center().justify_center().gap(px(6.)).rounded(px(5.)).overflow_hidden()
         .text_size(px(UI_SIZE)).line_height(px(20.)).bg(rgb(bg)).text_color(rgb(if !enabled { 0x545963 } else if active { TEXT } else { MUTED }))
         .cursor(CursorStyle::Arrow)
         .hover(move |style| style.bg(rgb(if enabled { HOVER } else { bg })))
-        .children((!label.is_empty()).then_some(label))
+        .children((!label.is_empty()).then(||div().min_w(px(0.)).truncate().child(label)))
 }
 pub(super) struct Hint(pub SharedString);
 impl Render for Hint {
