@@ -87,12 +87,8 @@ impl Studio {
             return;
         };
         self.active_eval_id=Some(case.id.clone());
-        let prompt=if case.must_read.is_empty(){
-            case.prompt.clone()
-        }else{
-            format!("{} (Golden Assertion: consult {} before executing commands; budget <= {} tokens)",case.prompt,case.must_read.join(", "),case.max_tokens)
-        };
-        self.dispatch_to_pi(prompt,window,cx);
+        // Assertions belong to the evaluator, never to the model input.
+        self.dispatch_to_pi(case.prompt,window,cx);
     }
     pub(crate) fn toggle_router(&mut self,window:&mut Window,cx:&mut Context<Self>){
         self.router_open=!self.router_open;
@@ -564,7 +560,7 @@ fn main() {
                     let run_id=trace.read(cx).run_counter();
                     if run_id>this.last_trace_run{
                         this.last_trace_run=run_id;
-                        let obs_paths=trace.read(cx).all_observed_paths();
+                        let obs_paths=trace.read(cx).successful_read_paths();
                         let obs_tokens=trace.read(cx).observed_tokens();
                         let failed=trace.read(cx).has_tool_failure();
                         if let Some(graph)=&this.graph{

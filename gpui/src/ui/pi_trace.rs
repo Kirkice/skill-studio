@@ -89,9 +89,10 @@ impl PiTraceView {
     pub(crate) fn observed_tokens(&self) -> u64 {
         self.tokens
     }
-    pub(crate) fn all_observed_paths(&self) -> std::collections::HashSet<String> {
+    pub(crate) fn successful_read_paths(&self) -> std::collections::HashSet<String> {
         self.calls
             .iter()
+            .filter(|c| c.name == "read" && c.state == State::Done)
             .filter_map(|c| c.path.clone())
             .collect()
     }
