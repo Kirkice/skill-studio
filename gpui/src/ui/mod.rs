@@ -225,7 +225,12 @@ impl Render for Studio {
         let sidebar=self.sidebar(cx);
         let graph=self.graph_view(&visible,cx);
         let available=(f32::from(window.viewport_size().height)-70.).max(300.);
-        self.terminal_height=crate::terminal::dock_height(self.terminal_height,available);
+        if (available-self.last_available_height).abs()>1. && self.terminal_drag.is_none(){
+            self.terminal_height=crate::terminal::dock_height(available*self.terminal_ratio,available);
+            self.last_available_height=available;
+        }else{
+            self.terminal_height=crate::terminal::dock_height(self.terminal_height,available);
+        }
         let document=if self.terminal_visible&&self.terminal_maximized{
             self.terminal_with_trace()
         }else{

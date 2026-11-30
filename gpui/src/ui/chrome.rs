@@ -22,7 +22,16 @@ pub(super) fn resize_events(owner:WeakEntity<Studio>)->impl IntoElement{
         window.on_mouse_event(move|event:&MouseUpEvent,phase,window,cx|{
             if phase!=DispatchPhase::Capture||event.button!=MouseButton::Left{return;}
             let handled=released.update(cx,|this,cx|{
-                if let Some(drag)=this.terminal_drag.take(){if drag.problems{this.problems_height=drag.draft;}else{this.terminal_height=drag.draft;}cx.notify();return true;}
+                if let Some(drag)=this.terminal_drag.take(){
+                    if drag.problems{this.problems_height=drag.draft;}
+                    else{
+                        this.terminal_height=drag.draft;
+                        let avail=(f32::from(window.viewport_size().height)-70.).max(300.);
+                        this.terminal_ratio=(this.terminal_height/avail).clamp(0.15,0.85);
+                        this.last_available_height=avail;
+                    }
+                    cx.notify();return true;
+                }
                 if !this.panes.dragging(){return false;}
                 let width=this.pane_width(window);this.panes.update(f32::from(event.position.x),width);
                 this.panes.commit();cx.notify();true
