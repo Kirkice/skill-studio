@@ -547,7 +547,11 @@ impl Render for FlowCanvas{
       .child(div().id("flow-eval-pi").ml(px(4.)).h(px(26.)).px(px(9.)).rounded(px(999.)).bg(visual::tint(ACCENT,0.14)).border_1().border_color(visual::tint(ACCENT,0.38)).font_family(MONO_FONT).text_size(px(11.)).font_weight(FontWeight::SEMIBOLD).text_color(rgb(ACCENT)).flex().items_center().gap(px(5.)).cursor(CursorStyle::PointingHand).hover(|s|s.bg(visual::tint(ACCENT,0.25)).border_color(rgb(ACCENT)).text_color(rgb(TEXT)))
        .child(crate::i18n::text("▶ Eval with Pi"))
        .children(self.verdicts.get(&f.source).map(|v|{
-        let (v_lbl,v_col)=if v.passed{("✓ PASS",0x42b883u32)}else{("× FAIL",0xe06c75u32)};
+        let (v_lbl,v_col)=match v.status{
+         crate::baseline::EvalStatus::Passed=>("✓ PASS",0x42b883u32),
+         crate::baseline::EvalStatus::Failed=>("× FAIL",0xe06c75u32),
+         crate::baseline::EvalStatus::Inconclusive=>("◌ INCONCLUSIVE",0xe5a54bu32),
+        };
         div().px(px(4.5)).rounded(px(999.)).bg(visual::tint(v_col,0.22)).text_size(px(10.)).text_color(rgb(v_col)).child(v_lbl)
        }))
        .on_click({let eval_src=f.source.clone();cx.listener(move|this,_,w,cx|{

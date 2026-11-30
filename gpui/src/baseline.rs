@@ -301,8 +301,17 @@ pub struct EvalCase {
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
+pub enum EvalStatus {
+    Passed,
+    Failed,
+    Inconclusive,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
 pub struct EvalVerdict {
+    pub status: EvalStatus,
     pub passed: bool,
+    pub reason: String,
     pub missing_reads: Vec<String>,
     pub forbidden_reads: Vec<String>,
     pub token_exceeded: bool,
@@ -313,12 +322,25 @@ pub struct EvalVerdict {
 const EVAL_FILE: &str = ".skillrider-eval.json";
 
 impl EvalCase {
-    pub fn evaluate(
+    pub fn evaluate_outcome(
         &self,
         observed_paths: &HashSet<String>,
         observed_tokens: u64,
         tool_failed: bool,
+        inconclusive_reason: Option<&str>,
     ) -> EvalVerdict {
+        if let Some(reason) = inconclusive_reason {
+            return EvalVerdict {
+                status: EvalStatus::Inconclusive,
+                passed: false,
+                reason: reason.to_string(),
+                missing_reads: Vec::new(),
+                forbidden_reads: Vec::new(),
+                token_exceeded: false,
+                observed_tokens,
+                tool_failed,
+            };
+        }
         let missing_reads: Vec<String> = self
             .must_read
             .iter()
@@ -336,14 +358,41 @@ impl EvalCase {
             && forbidden_reads.is_empty()
             && !token_exceeded
             && !tool_failed;
+        let reason = if passed {
+            format!("{} tok", observed_tokens)
+        } else if !missing_reads.is_empty() {
+            format!("missing reads: [{}]", missing_reads.join(", "))
+        } else if !forbidden_reads.is_empty() {
+            format!("forbidden reads: [{}]", forbidden_reads.join(", "))
+        } else if token_exceeded {
+            format!("tokens {} > {}", observed_tokens, self.max_tokens)
+        } else {
+            "tool execution failed".to_string()
+        };
         EvalVerdict {
+            status: if passed {
+                EvalStatus::Passed
+            } else {
+                EvalStatus::Failed
+            },
             passed,
+            reason,
             missing_reads,
             forbidden_reads,
             token_exceeded,
             observed_tokens,
             tool_failed,
         }
+    }
+
+    #[cfg(test)]
+    pub fn evaluate(
+        &self,
+        observed_paths: &HashSet<String>,
+        observed_tokens: u64,
+        tool_failed: bool,
+    ) -> EvalVerdict {
+        self.evaluate_outcome(observed_paths, observed_tokens, tool_failed, None)
     }
 }
 
@@ -379,24 +428,15 @@ pub fn generate_default_eval_case(graph: &Graph, skill_source: &str) -> Option<E
             }
         }
     }
-    let prompt = if let Some(ref_file) = must_read.first() {
-        format!(
-            "Using Skill `{}` (`{}`), walk through how to handle `{}` by consulting `{}` first and summarizing the exact parameters/steps.",
-            flow.title,
-            flow.source,
-            if first_stage_title.is_empty() {
-                flow.title.as_str()
-            } else {
-                first_stage_title.as_str()
-            },
-            ref_file
-        )
-    } else {
-        format!(
-            "Using Skill `{}` (`{}`), demonstrate its primary workflow on a realistic example and verify all steps.",
-            flow.title, flow.source
-        )
-    };
+    let prompt = format!(
+        "Read `{}` and follow its instructions to handle a realistic `{}` request. Do not modify any files.",
+        flow.source,
+        if first_stage_title.is_empty() {
+            flow.title.as_str()
+        } else {
+            first_stage_title.as_str()
+        }
+    );
     Some(EvalCase {
         id: format!("eval-{}-{}", flow.title, flow.stages.len()),
         skill: flow.source.clone(),
@@ -526,7 +566,12 @@ mod tests {
         assert!(v_pass.passed);
         let v_fail = case.evaluate(&run2, 12_500, false);
         assert!(!v_fail.passed);
+        assert_eq!(v_fail.status, EvalStatus::Failed);
         assert_eq!(v_fail.missing_reads, vec!["references/api.md".to_string()]);
         assert!(v_fail.token_exceeded);
+
+        let v_inc = case.evaluate_outcome(&run2, 0, false, Some("session aborted before settling"));
+        assert!(!v_inc.passed);
+        assert_eq!(v_inc.status, EvalStatus::Inconclusive);
     }
 }

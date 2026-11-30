@@ -88,7 +88,8 @@ impl Studio {
         };
         self.active_eval_id=Some(case.id.clone());
         // Assertions belong to the evaluator, never to the model input.
-        self.dispatch_to_pi(case.prompt,window,cx);
+        // Force a fresh headless Pi evaluation run so previous chat history cannot leak in.
+        self.dispatch_eval_to_pi(case.prompt,window,cx);
     }
     pub(crate) fn toggle_router(&mut self,window:&mut Window,cx:&mut Context<Self>){
         self.router_open=!self.router_open;
@@ -99,7 +100,37 @@ impl Studio {
         }
         cx.notify();
     }
+    pub(crate) fn dispatch_eval_to_pi(&mut self,prompt:String,window:&mut Window,cx:&mut Context<Self>){
+        let Some(cwd)=self.graph.as_ref().map(|g|std::path::PathBuf::from(&g.root)) else{return;};
+        if !self.composition_ready(window,cx){return;}
+        if self.baseline.is_none(){
+            if let Some(graph)=&self.graph{
+                self.baseline=Some(std::sync::Arc::new(baseline::Baseline::capture(graph,&self.diagnostics)));
+            }
+        }
+        self.show_terminal(window,cx);
+        self.pi_trace_visible=true;
+        self.pi_trace.update(cx,|trace,cx|trace.start(cwd,&self.preferences.pi_launcher,cx));
+        cx.write_to_clipboard(ClipboardItem::new_string(prompt.clone()));
+        let command=self.pi_trace.read(cx).command_text().to_string();
+        let payload=if self.pi_trace.read(cx).connected(){
+            format!("/new\r{prompt}")
+        }else if command.is_empty(){
+            prompt
+        }else if cfg!(windows){
+            let q=format!("'{}'",prompt.replace('\'',"''"));
+            format!("{command} -p {q}")
+        }else{
+            let q=format!("'{}'",prompt.replace('\'',"'\\''"));
+            format!("{command} -p {q}")
+        };
+        self.terminal.update(cx,|t,cx|t.inject_input(&payload,window,cx));
+        self.status="Prepared isolated Golden Eval run in terminal (press Enter to run)".into();
+        cx.notify();
+    }
     pub(crate) fn dispatch_to_pi(&mut self,prompt:String,window:&mut Window,cx:&mut Context<Self>){
+        // Clear any pending eval binding if the user dispatches an ordinary edit/slim prompt.
+        self.active_eval_id=None;
         let Some(cwd)=self.graph.as_ref().map(|g|std::path::PathBuf::from(&g.root)) else{return;};
         if !self.composition_ready(window,cx){return;}
         if self.baseline.is_none(){
@@ -563,18 +594,21 @@ fn main() {
                         let obs_paths=trace.read(cx).successful_read_paths();
                         let obs_tokens=trace.read(cx).observed_tokens();
                         let failed=trace.read(cx).has_tool_failure();
-                        if let Some(graph)=&this.graph{
-                            let mut prof=(*this.trace_profile).clone();
-                            prof.record_run(&obs_paths,std::path::Path::new(&graph.root));
-                            this.trace_profile=std::sync::Arc::new(prof);
+                        let inc_reason=trace.read(cx).last_run_inconclusive_reason();
+                        if inc_reason.is_none(){
+                            if let Some(graph)=&this.graph{
+                                let mut prof=(*this.trace_profile).clone();
+                                prof.record_run(&obs_paths,std::path::Path::new(&graph.root));
+                                this.trace_profile=std::sync::Arc::new(prof);
+                            }
                         }
                         if let Some(eval_id)=this.active_eval_id.take(){
                             if let Some(case)=this.eval_suite.iter().find(|c|c.id==eval_id){
-                                let verdict=case.evaluate(&obs_paths,obs_tokens,failed);
-                                this.status=if verdict.passed{
-                                    format!("✓ Golden Eval PASSED for {} ({} tok)",case.skill,verdict.observed_tokens)
-                                }else{
-                                    format!("× Golden Eval FAILED for {} (missing reads: [{}])",case.skill,verdict.missing_reads.join(", "))
+                                let verdict=case.evaluate_outcome(&obs_paths,obs_tokens,failed,inc_reason.as_deref());
+                                this.status=match verdict.status{
+                                    baseline::EvalStatus::Passed=>format!("✓ Golden Eval PASSED for {} ({})",case.skill,verdict.reason),
+                                    baseline::EvalStatus::Failed=>format!("× Golden Eval FAILED for {} ({})",case.skill,verdict.reason),
+                                    baseline::EvalStatus::Inconclusive=>format!("◌ Golden Eval INCONCLUSIVE for {} ({})",case.skill,verdict.reason),
                                 };
                                 this.eval_verdicts.insert(case.skill.clone(),verdict);
                             }

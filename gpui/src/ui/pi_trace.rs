@@ -52,6 +52,9 @@ pub(crate) struct PiTraceView {
     stages: std::collections::HashMap<(String, String), State>,
     tokens: u64,
     run_counter: u64,
+    run_active: bool,
+    last_run_settled: bool,
+    last_run_error: Option<String>,
     telemetry: Vec<String>,
     metrics: std::collections::HashMap<
         (String, String),
@@ -76,6 +79,9 @@ impl PiTraceView {
             graph_highlights_hidden: false,
             tokens: 0,
             run_counter: 0,
+            run_active: false,
+            last_run_settled: false,
+            last_run_error: None,
             telemetry: vec![],
             metrics: Default::default(),
         }
@@ -85,6 +91,21 @@ impl PiTraceView {
     }
     pub(crate) fn run_counter(&self) -> u64 {
         self.run_counter
+    }
+    pub(crate) fn last_run_inconclusive_reason(&self) -> Option<String> {
+        if !self.last_run_settled {
+            return Some("run interrupted or did not settle".into());
+        }
+        if let Some(err) = &self.last_run_error {
+            return Some(format!("model error: {err}"));
+        }
+        if self.calls.iter().any(|c| c.state == State::Interrupted) {
+            return Some("tool call interrupted before completion".into());
+        }
+        if self.tokens == 0 && self.calls.is_empty() {
+            return Some("no model response or tool trace observed".into());
+        }
+        None
     }
     pub(crate) fn observed_tokens(&self) -> u64 {
         self.tokens
@@ -212,7 +233,7 @@ impl PiTraceView {
         let command = if cfg!(windows) {
             let quote = |s: &str| format!("'{}'", s.replace('\'', "''"));
             format!(
-                "Set-Location -LiteralPath {}; & {} -e {}",
+                "Set-Location -LiteralPath {}; & {} --no-session -e {}",
                 quote(&crate::files::shell_display_path(root)),
                 quote(launcher),
                 quote(&script.to_string_lossy())
@@ -220,7 +241,7 @@ impl PiTraceView {
         } else {
             let quote = |s: &str| format!("'{}'", s.replace('\'', "'\\''"));
             format!(
-                "cd {} && {} -e {}",
+                "cd {} && {} --no-session -e {}",
                 quote(&root.to_string_lossy()),
                 quote(launcher),
                 quote(&script.to_string_lossy())
@@ -247,6 +268,11 @@ impl PiTraceView {
         self.bridge = None;
         self.command.clear();
         self.finish_pending();
+        if self.run_active {
+            self.run_active = false;
+            self.last_run_settled = false;
+            self.run_counter = self.run_counter.saturating_add(1);
+        }
         self.status = "Debug off · terminal left running".into();
         cx.notify();
     }
@@ -319,16 +345,26 @@ impl PiTraceView {
                 self.calls.clear();
                 self.stages.clear();
                 self.tokens = 0;
+                self.run_active = true;
+                self.last_run_settled = false;
+                self.last_run_error = None;
                 self.status = "Pi running".into();
             }
             "agent_settled" => {
                 self.finish_pending();
+                self.run_active = false;
+                self.last_run_settled = true;
                 self.run_counter = self.run_counter.saturating_add(1);
                 self.status = "Run finished · listening".into();
             }
             "session_shutdown" => {
                 self.finish_pending();
-                self.status = "Pi exited · waiting for terminal".into();
+                if self.run_active {
+                    self.run_active = false;
+                    self.last_run_settled = false;
+                    self.run_counter = self.run_counter.saturating_add(1);
+                }
+                self.status = "Waiting for Pi · paste the copied command into the terminal".into();
             }
             "stage" => {
                 let state = match s("state") {
@@ -407,6 +443,9 @@ impl PiTraceView {
                     value["cost"],
                     s("error")
                 ));
+                if !s("error").is_empty() {
+                    self.last_run_error = Some(s("error").to_string());
+                }
                 self.tokens = self
                     .tokens
                     .saturating_add(value["tokens"].as_u64().unwrap_or(0))
