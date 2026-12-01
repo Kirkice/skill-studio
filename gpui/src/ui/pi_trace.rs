@@ -215,7 +215,7 @@ impl PiTraceView {
             .unwrap()
             .to_string_lossy()
             .into_owned();
-        let script = dir.path().join("skillrider-trace.ts");
+        let script = dir.path().join("skill-studio-trace.ts");
         std::fs::write(
             &script,
             format!(
@@ -318,7 +318,7 @@ impl PiTraceView {
         }
         let mut files = std::collections::HashMap::<String, (usize, f64)>::new();
         for call in &self.calls {
-            if call.name != "skillrider_stage"
+            if call.name != "skill_studio_stage"
                 && let Some(path) = &call.path
             {
                 let m = files.entry(path.clone()).or_default();

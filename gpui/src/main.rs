@@ -559,7 +559,7 @@ fn main() {
         let loaded=settings::load();
         let mut settings_warning=loaded.as_ref().err().map(|e|format!("Settings could not be loaded: {e}"));
         let mut preferences=loaded.unwrap_or_default();
-        if let Some(path)=std::env::var_os("SKILLRIDER_PI_LAUNCHER"){preferences.pi_launcher=path.to_string_lossy().into_owned();}
+        if let Some(path)=std::env::var_os("SKILL_STUDIO_PI_LAUNCHER"){preferences.pi_launcher=path.to_string_lossy().into_owned();}
         else if preferences.pi_launcher.is_empty()&&std::path::Path::new(r"H:\tmp\pi\pi-test.ps1").is_file(){preferences.pi_launcher=r"H:\tmp\pi\pi-test.ps1".into();}
         if let Err(e)=ui::theme::load_fonts(cx){settings_warning=Some(format!("Bundled fonts could not be loaded: {e}"));}
         i18n::set(preferences.language);

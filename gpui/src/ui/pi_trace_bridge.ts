@@ -13,7 +13,7 @@ export default function (pi: ExtensionAPI) {
         if (packet.length <= 8192) socket.send(packet, port, "127.0.0.1", () => {});
     }
     pi.registerTool({
-        name: "skillrider_stage", label: "SkillRider stage",
+        name: "skill_studio_stage", label: "Skill Studio stage",
         description: "Report a Skill stage when instructed by the Skill. Call running before doing the stage, then done, failed, or skipped. Use the exact heading without Markdown hashes.",
         parameters: Type.Object({
             path: Type.String(),

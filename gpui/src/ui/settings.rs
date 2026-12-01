@@ -38,7 +38,7 @@ impl Studio {
     .child(div().h(px(1.)).bg(rgb(BORDER)).my(px(4.)))
     .child(caption(crate::i18n::text("PI TRACE")))
     .child(div().text_size(px(12.)).text_color(rgb(MUTED)).child(if self.preferences.pi_launcher.is_empty(){"Launcher: pi (PATH)".to_string()}else{format!("Launcher: {}",self.preferences.pi_launcher)}))
-    .child(div().text_size(px(11.)).text_color(rgb(DIM)).child("Set SKILLRIDER_PI_LAUNCHER to override this at startup, e.g. H:\\tmp\\pi\\pi-test.ps1")))
+    .child(div().text_size(px(11.)).text_color(rgb(DIM)).child("Set SKILL_STUDIO_PI_LAUNCHER to override this at startup, e.g. H:\\tmp\\pi\\pi-test.ps1")))
    .child(div().px(px(20.)).py(px(12.)).border_t_1().border_color(rgb(BORDER)).flex().items_center().justify_between()
     .child(icon_button("reset-settings",Icon::Undo,"Restore default settings",false,true).on_click(cx.listener(|this,_,w,cx|{this.preferences=settings::Settings::default();this.apply_preferences(w,cx);})))
     .child(caption(crate::i18n::text("No workspace files are modified"))))

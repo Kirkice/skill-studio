@@ -246,7 +246,7 @@ pub struct TraceProfile {
     pub path_hits: HashMap<String, usize>,
 }
 
-const PROFILE_FILE: &str = ".skillrider-profile.json";
+const PROFILE_FILE: &str = ".skill-studio-profile.json";
 
 impl TraceProfile {
     pub fn load(root: &Path) -> Self {
@@ -319,7 +319,7 @@ pub struct EvalVerdict {
     pub tool_failed: bool,
 }
 
-const EVAL_FILE: &str = ".skillrider-eval.json";
+const EVAL_FILE: &str = ".skill-studio-eval.json";
 
 impl EvalCase {
     pub fn evaluate_outcome(

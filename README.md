@@ -6,11 +6,7 @@
 
 Skill Studio 是一个使用 Rust 与 GPUI 构建的高性能桌面工作台，专为以 `SKILL.md` 为核心的 AI Agent 技能工程打造。它不是用死板的规则脚本去替代大模型，而是作为 **`Pi` 编码智能体的可视化指挥中心（上下文预算热力图 + 多 Skill 路由沙盒 + 静态/契约探针 + 隔离黄金评测 + 多轮冷热覆盖率画像）**，解决纯编辑器与终端看不见、管不住的上下文膨胀与重构漏读回归痛点。
 
-![Skill Studio 全景工作台：多 Skill 路由沙盒、上下文预算热力图、Problems 契约审计、Markdown 源码与内置终端联动](docs/screenshots/workbench.png)
-
-*最大化实测全景：展示多 Skill 工作区（28 个 Skill）的全局 L0 预算汇总、上下文预算热力图（Context Budget Map）、Problems 面板、源码编辑器与内置终端联动。*
-
-> `SkillRider` 是仓库检出目录名；桌面应用名称为 **Skill Studio**。
+![Skill Studio 工作台：上下文预算热力图、Markdown 源码与内置终端](docs/screenshots/workbench.png)
 
 ---
 
@@ -38,8 +34,6 @@ Skill Studio 通过 **「图谱洞察 → 一键派发 `Pi` 修改 → 隔离回
 - **L2（References & CLI Tools 懒加载池）**：两侧级联展示按需引用的子文档与脚本，统计延迟加载比（`% lazy`）；对代码块或 `cli:` 工具自动探测本机 `PATH` 并标注 **`✓ PATH`** 或 **`⚠ Missing PATH`**。
 - **一键 `✦ Slim` 派发 `Pi`**：在重型章节或入口卡片上点击 **`✦ Slim`** / **`✦ Slim Skill`**，自动将带精确文件路径、行号和 Token 占比的重构指令填入内置 `Pi` 终端。
 
-![上下文预算热力图与源码联动：展示 L0/L1/L2 预算胶囊、四级热力卡片、CLI PATH 探针与右侧源码定位](docs/screenshots/context-budget-map.png)
-
 ### 2. 多 Skill 触发路由沙盒（Trigger Router Sandbox）与静态/契约诊断
 
 打开多 Skill 目录时，顶部自动展开 **`🎯 Router`（路由沙盒）**：
@@ -48,22 +42,18 @@ Skill Studio 通过 **「图谱洞察 → 一键派发 `Pi` 修改 → 隔离回
 - **一键 `✦ Tune with Pi`**：发现路由撞车或未命中时，一键派发 `Pi` 优化候选 Skill 的 YAML `description` 边界。
 - **Problems 全量静态与契约检查**：涵盖断链（`SR001`）、孤立文档（`SR101`）、循环引用（`SR201`）、缺失触发条件（`SR301`）、L0/L1/章节超重（`SR401`–`SR403`）、多 Skill 触发词冲突（`SR404`）、**CLI 命令缺失系统 PATH（`SR501`）** 以及 **`<available_skills>` YAML 契约缺失（`SR502`）**，每项均支持 **`✦ Fix with Pi`**。
 
-![多 Skill 触发路由沙盒与 Problems 诊断面板：模拟用户请求路由得分、展示 SR001-SR502 诊断与一键修复](docs/screenshots/router-and-problems.png)
-
 ### 3. 隔离黄金断言评测（`▶ Eval with Pi`）、会话基线（`BASE`）与多轮冷热画像
 
 无需重启应用、不向模型泄露必读文件名，点击右上角 **`▶ Eval with Pi`** 即可启动独立的 `Pi` 回归验证：
 
 - **三态可信判定（`✓ PASS` / `× FAIL` / `◌ INCONCLUSIVE`）**：
-  - 自动读取或生成 `.skillrider-eval.json` 黄金断言用例，通过 `--no-session` 与独立单次运行隔离历史上下文；
+  - 自动读取或生成 `.skill-studio-eval.json` 黄金断言用例，通过 `--no-session` 与独立单次运行隔离历史上下文；
   - 仅将成功执行完毕的 `read` 工具调用计入必读证据（`must_read`）；若运行被取消、连接异常或未产生轨迹，标记为琥珀色 **`◌ INCONCLUSIVE`（未判定）**，绝不污染统计或误报通过。
-- **跨轮次命中率画像（`.skillrider-profile.json`）**：
+- **跨轮次命中率画像（`.skill-studio-profile.json`）**：
   - 顶部显示有效运行轮数 **`📊 N runs ×`**，并在每张 `REFERENCE` 卡片底部标注真实命中率 `Hit H/R (P%)`；
   - 对高频必读的小文件自动提示 **`🔥 H/R · ✦ Inline`**（一键内联回主文档省去工具 RTT），对长期 0 命中的引用提示 **`❄ 0/R · ✦ Prune`**（一键强化路由条件或清理归档）。
 - **双基线收益对比（Session `BASE` + Git `HEAD`）**：
   - 打开工作区或首次派发 `Pi` 时自动拍摄内存快照（`📷 Base` / `📷 Reset Base*`），即使在非 Git 目录下也能实时显示本轮瘦身净收益（如 `BASE -517 -65%`）与诊断消除数（`BASE -N issues`）。
-
-![隔离黄金评测与多轮冷热画像：展示 BASE 瘦身净差值、▶ Eval with Pi ✓ PASS 判定、🔥 4/4 · ✦ Inline 高频引用建议与内置 Pi 终端实测](docs/screenshots/eval-and-pi-trace.png)
 
 ### 4. 引用关系图（Reference Graph）与 Markdown 渲染预览
 
@@ -72,8 +62,6 @@ Skill Studio 通过 **「图谱洞察 → 一键派发 `Pi` 修改 → 隔离回
 - 支持按 **Direct（直接依赖）**、**Recursive（递归依赖）**、**All（全部文件）** 过滤，或聚焦选中节点及其邻域。
 - 支持框选、多选拖拽、自动布局重置、`Ctrl/Cmd+Z` 撤销移动，以及布局 JSON 的导入导出。
 - 右侧编辑器支持 `Ctrl/Cmd+Shift+V` 一键在 Markdown 源码与渲染预览之间切换。
-
-![引用关系图与 Markdown 渲染预览：展示多 Skill 引用拓扑与右侧 Markdown 实时渲染预览](docs/screenshots/reference-graph.png)
 
 ---
 
@@ -102,10 +90,10 @@ python tools/prepare_conpty.py --profile release
 
 ```sh
 # 直接启动，或通过 --workspace 指定 Skill 目录
-cargo run --release --locked -- --workspace examples/skillrider-smoke
+cargo run --release --locked -- --workspace examples/skill-studio-smoke
 ```
 
-也可以直接打开本机多 Skill 目录（例如 `~/.agents/skills`）以体验多 Skill L0 汇总与路由沙盒。需要指定自定义 `Pi` 启动脚本时，可设置环境变量 `SKILLRIDER_PI_LAUNCHER`。
+也可以直接打开本机多 Skill 目录（例如 `~/.agents/skills`）以体验多 Skill L0 汇总与路由沙盒。需要指定自定义 `Pi` 启动脚本时，可设置环境变量 `SKILL_STUDIO_PI_LAUNCHER`。
 
 ---
 

@@ -1,13 +1,13 @@
 ---
-name: skillrider-smoke
-description: 当用户明确要求运行 SkillRider 冒烟测试时使用，验证图谱、Pi Trace 和静态检查。
+name: skill-studio-smoke
+description: 当用户明确要求运行 Skill Studio 冒烟测试时使用，验证图谱、Pi Trace 和静态检查。
 ---
 
-# SkillRider 冒烟测试
+# Skill Studio 冒烟测试
 
 **触发条件：** 用户明确要求运行本测试。只读取本目录，不修改文件。
 
-**调试协议：** 如果有 `skillrider_stage` 工具，每进入一个 Step 时必须先单独调用它，传入 `path: "SKILL.md"`、不含 `## ` 的完整标题（例如 `Step 1：验证直接引用`）及 `state: "running"`；等待返回后再执行。第 1、2、5、6 步结束时分别上报 `done`，第 3 步越界时上报 `failed` 并继续，第 4 步确认保留备用分支后上报 `skipped`。第 6 步先准备汇报，再上报 `done`，最后输出汇报。不要批量补报。工具不存在时仍可执行只读检查，但不会有完整阶段状态。
+**调试协议：** 如果有 `skill_studio_stage` 工具，每进入一个 Step 时必须先单独调用它，传入 `path: "SKILL.md"`、不含 `## ` 的完整标题（例如 `Step 1：验证直接引用`）及 `state: "running"`；等待返回后再执行。第 1、2、5、6 步结束时分别上报 `done`，第 3 步越界时上报 `failed` 并继续，第 4 步确认保留备用分支后上报 `skipped`。第 6 步先准备汇报，再上报 `done`，最后输出汇报。不要批量补报。工具不存在时仍可执行只读检查，但不会有完整阶段状态。
 
 ## Step 1：验证直接引用
 

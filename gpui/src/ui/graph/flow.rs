@@ -587,7 +587,7 @@ mod stage_trace_tests{
  use super::{Diagram, Connection, State, HashMap};
  #[test]
  fn stage_highlights_require_unique_call_evidence(){
-  let graph=crate::core::open_workspace(std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../examples/skillrider-smoke").as_path()).unwrap();
+  let graph=crate::core::open_workspace(std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../examples/skill-studio-smoke").as_path()).unwrap();
   let root=graph.flows.iter().find(|flow|flow.entry).unwrap();
   let mut diagram=Diagram::build(&graph.flows,root);
   let observed=HashMap::from([("SKILL.md".into(),State::Done),("references/checklist.md".into(),State::Done),("references/nested.md".into(),State::Running),("references/error-target.md".into(),State::Failed)]);
