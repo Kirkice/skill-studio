@@ -1,0 +1,10 @@
+{
+  "total_runs": 3,
+  "path_hits": {
+    "references/nested.md": 2,
+    ".skill-studio-profile.json": 1,
+    "SKILL.md": 3,
+    ".skill-studio-eval.json": 1,
+    "references/checklist.md": 3
+  }
+}

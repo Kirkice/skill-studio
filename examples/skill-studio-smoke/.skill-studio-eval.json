@@ -1,0 +1,12 @@
+[
+  {
+    "id": "eval-Skill Studio 冒烟测试-6",
+    "skill": "SKILL.md",
+    "prompt": "Read `SKILL.md` and follow its instructions to handle a realistic `Step 1：验证直接引用` request. Do not modify any files.",
+    "must_read": [
+      "references/checklist.md"
+    ],
+    "forbid_read": [],
+    "max_tokens": 25000
+  }
+]

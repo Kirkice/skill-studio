@@ -9,7 +9,7 @@ target/
 /gpui/*.app/
 
 # Python tooling caches
-__pycache__/
+__pycache__/  
 *.py[cod]
 .pytest_cache/
 
